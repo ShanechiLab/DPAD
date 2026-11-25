@@ -206,7 +206,7 @@ def parseMethodCodeArgOptimizer(saveCode):
 
     optimizer_args = None
     learning_rates, matches = extractNumberFromRegex(
-        saveCode, prefix="LR"
+        saveCode, prefix=r"(?<!Fw)LR"
     )  # LR1e-05 or LR0.01
     if len(learning_rates) > 0:
         if optimizer_args is None:
@@ -216,7 +216,7 @@ def parseMethodCodeArgOptimizer(saveCode):
         )
 
     weight_decays, matches = extractNumberFromRegex(
-        saveCode, prefix="WD"
+        saveCode, prefix=r"(?<!Fw)WD"
     )  # WD1e-05 or WD0.01
     if len(weight_decays) > 0:
         if optimizer_args is None:

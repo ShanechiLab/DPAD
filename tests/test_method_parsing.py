@@ -1,4 +1,16 @@
 from dpad_shared.methods import prepare_args
+from dpad_shared.parse_tools import parseMethodCodeArgOptimizer
+
+
+def test_forecast_optimizer_tokens_do_not_change_base_options():
+    options, _ = parseMethodCodeArgOptimizer("DPAD_FwLR0p001_FwWD0p0001")
+    assert options[0]["optimizer_args"] is None
+    options, _ = parseMethodCodeArgOptimizer(
+        "DPAD_LR0.0001_WD0.001_optAdamW_FwLR0p001_FwWD0p0001"
+    )
+    assert options[0]["optimizer_args"] == {
+        "learning_rate": 0.0001, "weight_decay": 0.001,
+    }
 
 
 def test_component_architectures_are_independent():
