@@ -1,4 +1,4 @@
-""" 
+"""
 Copyright (c) 2024 University of Southern California
 See full notice in LICENSE.md
 Omid G. Sani and Maryam M. Shanechi
@@ -490,9 +490,11 @@ class RegressionModel(tf.keras.layers.Layer, ModelWithFitWithRetry, Reconstructa
         if not hasattr(
             self.model, "_predict_counter"
         ):  # Temp to fix new Keras error when using old models to predict:
-            from tensorflow.keras.backend import variable
-
-            self.model._predict_counter = variable(0)
+            object.__setattr__(
+                self.model,
+                "_predict_counter",
+                tf.Variable(0, dtype=tf.int64, trainable=False),
+            )
         if self.num_classes is not None:
             if self.has_prior_pred:
                 prior_pred = np.log(prior_pred)  # To invert the softmax

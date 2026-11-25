@@ -1,4 +1,4 @@
-""" 
+"""
 Copyright (c) 2024 University of Southern California
 See full notice in LICENSE.md
 Omid G. Sani and Maryam M. Shanechi
@@ -55,8 +55,25 @@ class Reconstructable:
     def reconstruct(self, reconstruction_info):
         cls = type(self)  # Get the child class: either RNNModel or RegressionModel
         newInstance = cls(**reconstruction_info.constructor_kwargs)
-        newInstance.model.set_weights(reconstruction_info.weights)
+        weights = self._without_legacy_counters(
+            reconstruction_info.weights, newInstance.model.get_weights()
+        )
+        newInstance.model.set_weights(weights)
         return newInstance
+
+    @staticmethod
+    def _without_legacy_counters(weights, expected):
+        """Remove legacy scalar Keras counters only when all parameter shapes match."""
+        if len(weights) != len(expected):
+            parameters = [value for value in weights if np.ndim(value) != 0]
+            if len(parameters) == len(expected) and all(
+                a.shape == b.shape for a, b in zip(parameters, expected)
+            ):
+                logger.warning(
+                    "Ignoring legacy Keras counters while restoring model parameters"
+                )
+                return parameters
+        return weights
 
     def save_to_file(self, file_path):
         """Calls the Keras save method to save the model to a file.

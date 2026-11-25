@@ -3044,6 +3044,9 @@ class DPADModel(PredictorModel):
             self.bidirectional = False
 
         def fix_backward_compatibility_with_old_models(saved_model, new_model):
+            saved_model.weights = new_model._without_legacy_counters(
+                saved_model.weights, new_model.model.get_weights()
+            )
             if not self.bidirectional and len(saved_model.weights) != len(
                 new_model.rnn.cell.get_weights()
             ):  # Unexpected, may be a backward compatibility issue with old models without Afw
