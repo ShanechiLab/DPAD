@@ -15,14 +15,19 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "tensorflow==2.15.1",
     "numpy==1.26.4",
-    "PSID==1.2.5",
-    "coloredlogs==15.0.1",
+    "scipy>=1.10",
     "tqdm==4.66.4",
-    "xxhash==3.5.0"
 ]
 dynamic = ["readme"]
+
+[project.optional-dependencies]
+tensorflow = ["tensorflow==2.15.1", "PSID==1.2.5", "coloredlogs==15.0.1", "xxhash==3.5.0", "matplotlib>=3.7"]
+pytorch = ["torch>=2.2"]
+all = ["DPAD[tensorflow,pytorch]", "torch==2.8.0"]
+examples = ["matplotlib>=3.7", "jupyterlab", "nbclient", "nbformat", "sympy==1.14.0", "scikit-learn"]
+nlb = ["h5py>=3.8", "nlb-tools>=0.0.4"]
+dev = ["pytest>=7", "build"]
 
 [project.urls]
 Homepage = "https://github.com/ShanechiLab/DPAD"
@@ -31,5 +36,9 @@ Issues = "https://github.com/ShanechiLab/DPAD/issues"
 [tool.setuptools.dynamic]
 readme = {file = ["README.md"], content-type = "text/markdown"}
 
+[tool.setuptools]
+license-files = ["LICENSE.md", "pytorch/NOTICE.md"]
+
 [tool.setuptools.packages.find]
-where = ["source"]  # list of folders that contain the packages (["."] by default)
+where = ["source", "pytorch/src"]
+include = ["DPAD*", "dpad_torch*", "dpad_shared*"]

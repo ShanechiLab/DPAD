@@ -1,4 +1,4 @@
 # Additional requirements for development or for running the notebook
-sympy==1.13.2 # For notebook
+sympy==1.14.0 # For notebook; compatible with both backends
 ipython # For notebook
 ipykernel # For notebook

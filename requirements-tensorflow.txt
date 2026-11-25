@@ -1,0 +1,3 @@
+# Install from the repository root; original requirements remain unchanged.
+-r requirements-common.txt
+-r requirements.txt

@@ -144,3 +144,16 @@ dmypy.json
 .pyre/
 
 .DS_Store
+
+# Local backend environments/results; only the public tutorial fixture is kept.
+.venv*/
+outputs/
+!/pytorch/data/
+pytorch/data/*
+!pytorch/data/README.md
+!pytorch/data/public_sample.npz
+
+# Local documentation
+/docs/BACKENDS.md
+/pytorch/docs/API_COMPATIBILITY.md
+/pytorch/docs/NLB.md
