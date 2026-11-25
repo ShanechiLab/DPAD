@@ -2303,7 +2303,7 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
             if self.LSTM_cell:
                 x0_full = x0
                 if not self.bidirectional:
-                    x0 = x0[self.nx :]  # Keep the memory units (ignore the carry units)
+                    x0 = x0[: self.nx]  # Keep h0, not the LSTM carry state c0.
                 else:
                     x0 = np.concatenate(
                         (x0[self.nx : (2 * self.nx)], x0[(2 * self.nx) : (3 * self.nx)])
