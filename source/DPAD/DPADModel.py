@@ -1791,7 +1791,7 @@ class DPADModel(PredictorModel):
                     FT_in_val=U_validation,
                     n1_in_val=n1_in_val,
                     prior_pred_val=prior_preds_vals,
-                    prior_pred_shift_by_one=True,
+                    prior_pred_shift_by_one=not self.bidirectional,
                     **rnn_fit_args,
                 )
                 logs["model2"] = convertHistoryToDict(history2, tic=tic)
@@ -1801,7 +1801,7 @@ class DPADModel(PredictorModel):
                     FT_in=U,
                     n1_in=n1_in,
                     prior_pred=prior_preds,
-                    prior_pred_shift_by_one=True,
+                    prior_pred_shift_by_one=not self.bidirectional,
                 )
                 allXp2_steps = preds2[: len(steps_ahead)]
                 allYp = preds2[len(steps_ahead)]
@@ -1811,7 +1811,7 @@ class DPADModel(PredictorModel):
                         FT_in=U_validation,
                         n1_in=n1_in_val,
                         prior_pred=prior_preds_vals,
-                        prior_pred_shift_by_one=True,
+                        prior_pred_shift_by_one=not self.bidirectional,
                     )
                     allXp2_steps_val = preds2_val[: len(steps_ahead)]
                 if verbose:
@@ -4195,7 +4195,7 @@ class DPADModel(PredictorModel):
                 n1_in=n1_in,
                 prior_pred=allYp_steps,
                 initial_state=initial_state,
-                prior_pred_shift_by_one=True,
+                prior_pred_shift_by_one=not self.bidirectional,
                 return_internal_states=multi_step_with_data_gen,
             )
 
