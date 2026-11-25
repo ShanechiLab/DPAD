@@ -231,6 +231,24 @@ class DPADModel(PredictorModel):
         from dpad_shared.methods import prepare_args
         return prepare_args(methodCode)
 
+    def fit_forward(self, Y, Z, Y_forward=None, Z_forward=None, *, model_args=None, **kwargs):
+        """Fit stage-1 loss 3 on frozen forward states; arrays are time first.
+
+        With continuous signals, omit future arrays and set context_length.
+        With trials, provide same-trial future labels separately.
+        """
+        from .DownstreamForecaster import DownstreamForecaster
+        forecaster = DownstreamForecaster(self, **(model_args or {}))
+        forecaster.fit(Y, Z, Y_forward, Z_forward, **kwargs)
+        self.downstream_forecaster = forecaster
+        return forecaster
+
+    def predict_forward(self, Y, **kwargs):
+        """Predict beyond the end of each observed sequence, without future input."""
+        if not hasattr(self, "downstream_forecaster"):
+            raise RuntimeError("Call fit_forward before predict_forward")
+        return self.downstream_forecaster.predict(Y, **kwargs)
+
     def add_default_param_args(
         self,
         A1_args={},
@@ -568,7 +586,16 @@ class DPADModel(PredictorModel):
         lr_scheduler_name=None,  # Name of learning rate scheduler class (e.g., ExponentialDecay)
         lr_scheduler_args=None,  # Dict of arguments for the learning rate scheduler
         honor_validation_data=False,
+        stage1_loss3_forward=False,
+        downstream_args=None,
+        Y_forward=None,
+        Z_forward=None,
+        Y_forward_validation=None,
+        Z_forward_validation=None,
     ):
+        if stage1_loss3_forward:
+            from dpad_shared.forecast import fit_base_and_forward
+            return fit_base_and_forward(self, locals())
         eagerly_flag_backup = set_global_tf_eagerly_flag(False)
         if clear_graph:
             tf.keras.backend.clear_session()
