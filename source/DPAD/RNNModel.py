@@ -210,7 +210,7 @@ class NLRegRNNCell(tf.keras.layers.Layer):
         self.use_feedthrough_in_fw = use_feedthrough_in_fw
         if (
             self.steps_ahead is not None
-            and (len(self.steps_ahead) != 1 or self.steps_ahead[0] != 1)
+            and any(step > 1 for step in self.steps_ahead)
             and not self.enable_forward_pred
             and not self.multi_step_with_A_KC
         ):
@@ -747,7 +747,7 @@ class NLRegLSTMCell(NLRegRNNCell):
         self.use_feedthrough_in_fw = use_feedthrough_in_fw
         if (
             self.steps_ahead is not None
-            and (len(self.steps_ahead) != 1 or self.steps_ahead[0] != 1)
+            and any(step > 1 for step in self.steps_ahead)
             and not self.enable_forward_pred
             and not self.multi_step_with_A_KC
         ):
@@ -1913,7 +1913,7 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
             w["initial_state"] = s.x0
         else:
             w["initial_state"] = np.zeros((self.nx,))
-        if self.steps_ahead is not None and (
+        if self.enable_forward_pred and self.steps_ahead is not None and (
             len(self.steps_ahead) > 1 or self.steps_ahead[0] != 1
         ):
             w["Afw"] = [s.A.T]
