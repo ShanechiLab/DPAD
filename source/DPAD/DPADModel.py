@@ -567,6 +567,7 @@ class DPADModel(PredictorModel):
         optimizer_args=None,  # Dict of arguments for the optimizer
         lr_scheduler_name=None,  # Name of learning rate scheduler class (e.g., ExponentialDecay)
         lr_scheduler_args=None,  # Dict of arguments for the learning rate scheduler
+        honor_validation_data=False,
     ):
         eagerly_flag_backup = set_global_tf_eagerly_flag(False)
         if clear_graph:
@@ -583,7 +584,9 @@ class DPADModel(PredictorModel):
             raise (Exception(INPUT_MSG))
 
         # Prepare validation data
-        if "val" in early_stopping_measure:
+        if "val" in early_stopping_measure and not (
+            honor_validation_data and Y_validation is not None
+        ):
             logger.info(
                 f'Early stopping measure is "{early_stopping_measure}". Includes validation loss, so we will ignore any provided validation data and creating validation data fom the training data to avoid overfitting'
             )
