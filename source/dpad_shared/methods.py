@@ -30,75 +30,28 @@ def prepare_args(methodCode):
     K2_args = {}
     Cy2_args = {}
     Cz2_args = {}
-    if "HL" in methodCode or "NonLin" in methodCode:
-        regex = r"([A|K|Cy|Cz|A1|K1|Cy1|Cz1|A2|K2|Cy2|Cz2|]*)(\d+)HL(\d+)U"  # Cz1HL64U
-        if len(re.findall(regex, methodCode)) > 0:
-            matches = re.finditer(regex, methodCode)
-            for matchNum, match in enumerate(matches, start=1):
-                var_names, hidden_layers, hidden_units = match.groups()
-            hidden_layers = int(hidden_layers)
-            hidden_units = int(hidden_units)
-        else:
-            regex = r"([A|K|Cy|Cz|A1|K1|Cy1|Cz1|A2|K2|Cy2|Cz2|]*)NonLin"  # CzNonLin
-            matches = re.finditer(regex, methodCode)
-            for matchNum, match in enumerate(matches, start=1):
-                var_names = match.groups()
-            hidden_layers = 3  # Default
-            hidden_units = 64  # Default
-        activation = "relu"
-        NL_args = {
-            "use_bias": True,
-            "units": [hidden_units] * hidden_layers,
-            "activation": activation,
-        }
-        if (
-            var_names == ""
-            or "A1" in var_names
-            or ("A" in var_names and "A2" not in var_names)
-        ):
-            A1_args = copy.copy(NL_args)
-        if (
-            var_names == ""
-            or "A2" in var_names
-            or ("A" in var_names and "A1" not in var_names)
-        ):
-            A2_args = copy.copy(NL_args)
-        if (
-            var_names == ""
-            or "K1" in var_names
-            or ("K" in var_names and "K2" not in var_names)
-        ):
-            K1_args = copy.copy(NL_args)
-        if (
-            var_names == ""
-            or "K2" in var_names
-            or ("K" in var_names and "K1" not in var_names)
-        ):
-            K2_args = copy.copy(NL_args)
-        if (
-            var_names == ""
-            or "Cy1" in var_names
-            or ("Cy" in var_names and "Cy2" not in var_names)
-        ):
-            Cy1_args = copy.copy(NL_args)
-        if (
-            var_names == ""
-            or "Cy2" in var_names
-            or ("Cy" in var_names and "Cy1" not in var_names)
-        ):
-            Cy2_args = copy.copy(NL_args)
-        if (
-            var_names == ""
-            or "Cz1" in var_names
-            or ("Cz" in var_names and "Cz2" not in var_names)
-        ):
-            Cz1_args = copy.copy(NL_args)
-        if (
-            var_names == ""
-            or "Cz2" in var_names
-            or ("Cz" in var_names and "Cz1" not in var_names)
-        ):
-            Cz2_args = copy.copy(NL_args)
+    # Match complete architecture tokens, not arbitrary numeric suffixes.
+    # In particular, CyFw0HL.../CzFw1HL... must never become global base
+    # settings. Apply every base token so mixed component settings survive.
+    architecture = re.compile(
+        r"(?<![A-Za-z0-9])u?((?:(?:Cy|Cz|A|K)[12]?)*)"
+        r"(?:(\d+)HL(\d+)U|(NonLin))(?=_|$)"
+    )
+    components = {
+        "A1": A1_args, "A2": A2_args, "K1": K1_args, "K2": K2_args,
+        "Cy1": Cy1_args, "Cy2": Cy2_args, "Cz1": Cz1_args, "Cz2": Cz2_args,
+    }
+    for match in architecture.finditer(methodCode):
+        names, depth, width, nonlinear = match.groups()
+        args = {"use_bias": True, "units": [int(width or 64)] * int(depth or 3), "activation": "relu"}
+        # An explicit zero-layer token is linear, not the NonLin default.
+        if depth is not None:
+            args["units"] = [int(width)] * int(depth)
+        targets = re.findall(r"(?:Cy|Cz|A|K)[12]?", names) if names else list(components)
+        for target in targets:
+            stages = [target] if target in components else [target + "1", target + "2"]
+            for stage in stages:
+                components[stage].update(copy.deepcopy(args))
     if (
         "OGInit" in methodCode
     ):  # Use initializers similar to the default keras LSTM initializers
