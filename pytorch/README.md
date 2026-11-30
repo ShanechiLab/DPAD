@@ -13,8 +13,7 @@ The package provides:
 - Forecast ensembles with weights selected on validation data.
 
 The Python API follows the `fit`/`predict` pattern. TensorFlow and PSID are
-not required. Start with the [causal and smoothing notebook](example/01_causal_and_smoothing.ipynb)
-or the [public simulation tutorial](example/DPAD_tutorial.ipynb).
+not required. Start with the [DPAD tutorial notebook](example/DPAD_tutorial.ipynb).
 
 ## Installation
 
@@ -245,12 +244,9 @@ configurations and keep the candidate order consistent.
 of group weights for co-smoothing rates. Ensemble fitting supports nonnegative
 rate/count predictions, not Gaussian observations.
 
-## Notebooks
+## Notebook
 
-- [Causal inference and smoothing](example/01_causal_and_smoothing.ipynb)
-- [Downstream forecasting](example/02_downstream_forecasting.ipynb)
-- [Validation-selected ensembles](example/03_validation_ensembles.ipynb)
-- [Nonlinear and linear DPAD on the public simulation](example/DPAD_tutorial.ipynb)
+- [DPAD tutorial (use-cases 1–7 and validation-selected ensembles)](example/DPAD_tutorial.ipynb)
 
 The simulation dataset is bundled in a NumPy format that requires no
 TensorFlow classes to load. See [data provenance](data/README.md) and

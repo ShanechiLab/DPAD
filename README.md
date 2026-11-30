@@ -113,18 +113,15 @@ Outputs:
 - `y_pred`: predicted or smoothed neural activity.
 - `x_pred`: extracted latent state trajectory (with the first `n1` dimensions prioritized for behavior).
 
-> **Optional downstream forecasting (NLB evaluation):** For multi-step autonomous forecasting on frozen forward states, fitted models also provide `fit_forward` / `predict_forward` and `ForecastEnsemble`. See the [PyTorch guide](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/README.md) and the [downstream forecasting](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/example/02_downstream_forecasting.ipynb) and [validation ensembles](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/example/03_validation_ensembles.ipynb) notebooks.
+> **Optional downstream forecasting (NLB evaluation):** For multi-step autonomous forecasting on frozen forward states, fitted models also provide `fit_forward` / `predict_forward`, `DownstreamForecaster`, and `ForecastEnsemble` (demonstrated in Use-case 7 and the validation-selected ensemble section of both `DPAD_tutorial.ipynb` notebooks, as well as the [PyTorch guide](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/README.md)).
 
 # Usage examples
 
-- [TensorFlow: DPAD simulation and smoothing](https://github.com/ShanechiLab/DPAD/blob/main/source/DPAD/example/DPAD_tutorial.ipynb)
-- [PyTorch: DPAD simulation and smoothing](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/example/DPAD_tutorial.ipynb)
+- [TensorFlow: DPAD tutorial (use-cases 1–7 and validation-selected ensembles)](https://github.com/ShanechiLab/DPAD/blob/main/source/DPAD/example/DPAD_tutorial.ipynb)
+- [PyTorch: DPAD tutorial (use-cases 1–7 and validation-selected ensembles)](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/example/DPAD_tutorial.ipynb)
 - [TensorFlow: neural–behavioral data](https://github.com/ShanechiLab/DPAD/blob/main/source/DPAD/example/DPAD_tutorial2.ipynb)
-- [PyTorch: causal and smoothed trial models](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/example/01_causal_and_smoothing.ipynb)
-- [PyTorch: downstream spike-count forecasting](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/example/02_downstream_forecasting.ipynb)
-- [PyTorch: validation-selected forecast ensembles](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/example/03_validation_ensembles.ipynb)
 
-The first two tutorials use the same bundled continuous neural and behavior signals (no data download is needed) to demonstrate causal and bidirectional DPAD fitting, decoding, and neural prediction.
+The first two tutorials are one-to-one counterparts using the same bundled neural and behavior simulations (no data download is needed) to demonstrate causal and bidirectional DPAD fitting, decoding, dimensionality reduction, nonlinearity hypothesis testing, multi-step continuous and Poisson spike-count forecasting, and validation-selected ensembles.
 
 # Tests
 
