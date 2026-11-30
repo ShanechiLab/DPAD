@@ -1,92 +1,132 @@
-# DPAD
+- [DPAD: Dissociative and prioritized analysis of dynamics](#dpad-dissociative-and-prioritized-analysis-of-dynamics)
+- [Publications](#publications)
+  - [DPAD](#dpad)
+  - [DPAD with bidirectional smoothing and PyTorch implementation](#dpad-with-bidirectional-smoothing-and-pytorch-implementation)
+  - [DPAD with external inputs (BRAID)](#dpad-with-external-inputs-braid)
+- [Usage guide](#usage-guide)
+  - [Installation](#installation)
+  - [Initialization](#initialization)
+  - [Learning a model](#learning-a-model)
+  - [Extracting latent states using learned models](#extracting-latent-states-using-learned-models)
+- [Usage examples](#usage-examples)
+- [Tests](#tests)
+- [Change Log](#change-log)
+- [License](#license)
 
-DPAD (dissociative and prioritized analysis of dynamics) learns neural dynamics while prioritizing a secondary signal, such as behavior. This repository provides TensorFlow and PyTorch implementations, including causal inference, bidirectional smoothing, downstream forecasting, and validation-fitted forecasting ensembles.
+# DPAD: Dissociative and prioritized analysis of dynamics
+
+DPAD (dissociative and prioritized analysis of dynamics) learns nonlinear neural dynamics while prioritizing a secondary signal, such as behavior. This repository provides TensorFlow and PyTorch implementations supporting both causal inference and bidirectional smoothing.
+
+# Publications
+
+## DPAD
+The DPAD method, its derivation, and results in real neural data are described in:
+
+Omid G. Sani, Bijan Pesaran, and Maryam M. Shanechi.
+*Dissociative and prioritized modeling of behaviorally relevant neural dynamics using recurrent neural networks.* Nature Neuroscience (2024).
+[Paper](https://doi.org/10.1038/s41593-024-01731-2).
+[Preprint](https://doi.org/10.1101/2021.09.03.458628).
+
+## DPAD with bidirectional smoothing and PyTorch implementation
+Bidirectional smoothing (`xSmth`), the PyTorch implementation (`dpad_torch`), and optional downstream forecasting are introduced in:
+
+Omid G. Sani\*, Mohammad Hosseini\*, Trisha Jha\*, and Maryam M. Shanechi.
+*Preferential dynamic modeling with forward-backward smoothing.* NeurIPS (2026).
+[Paper](https://openreview.net/pdf?id=vFZhylvjKq).
+
+## DPAD with external inputs (BRAID)
+For nonlinear neural-behavioral dynamical modeling with measured external inputs (such as sensory stimuli or stimulation), see the [BRAID repository](https://github.com/ShanechiLab/braid) and paper:
+
+Parsa Vahidi\*, Omid G. Sani\*, and Maryam M. Shanechi.
+*BRAID: Input-Driven Nonlinear Dynamical Modeling of Neural-Behavioral Data.* ICLR (2025).
+[arXiv](https://arxiv.org/abs/2509.18627).
+
+# Usage guide
 
 ## Installation
 
-Use Python 3.11. From the repository root, install the backend you need:
+Requires Python 3.11+. Install DPAD from PyPI with the backend you need:
 
 ```bash
-python -m pip install -e '.[tensorflow,examples]'
-# or
+pip install "DPAD[pytorch]" --upgrade
+# or TensorFlow
+pip install "DPAD[tensorflow]" --upgrade
+# or both
+pip install "DPAD[all]" --upgrade
+```
+
+Alternatively, clone or download [the GitHub repository](https://github.com/ShanechiLab/DPAD) and install in editable mode from the repository root (optionally adding `examples` to run the tutorial notebooks):
+
+```bash
 python -m pip install -e '.[pytorch,examples]'
+# or
+python -m pip install -e '.[tensorflow,examples]'
 # or both
 python -m pip install -e '.[all,examples]'
 ```
 
 The requirements files provide the same TensorFlow/PyTorch dependency baselines for separate environments. A PyTorch-only installation does not require TensorFlow or PSID. GPU installations require framework builds compatible with your CUDA environment.
 
-## Tutorials
+## Initialization
 
-- [TensorFlow: DPAD simulation, smoothing, and forecasting](source/DPAD/example/DPAD_tutorial.ipynb)
-- [PyTorch: the same simulation, smoothing, and forecasting](pytorch/example/DPAD_tutorial.ipynb)
-- [TensorFlow: neural–behavioral data](source/DPAD/example/DPAD_tutorial2.ipynb)
-- [PyTorch: causal and smoothed trial models](pytorch/notebooks/01_causal_and_smoothing.ipynb)
-- [Downstream spike-count forecasting](pytorch/notebooks/02_downstream_forecasting.ipynb)
-- [Validation-selected forecast ensembles](pytorch/notebooks/03_validation_ensembles.ipynb)
-
-Both tutorials use the same bundled continuous neural and behavior signals. The causal examples use four states with one prioritized state; the additional smoothing/forecasting example prioritizes all four states. Outputs include decoding, neural prediction, and behavior forecasting. No data download is needed.
-
-## Modeling data
-
-Choose an import; the fit/predict conventions are the same:
+Import `DPADModel` from either the PyTorch or TensorFlow backend (both share the same fit/predict interface):
 
 ```python
-from DPAD import DPADModel             # TensorFlow
-# from dpad_torch import DPADModel     # PyTorch
+from dpad_torch import DPADModel  # PyTorch
+# or
+from DPAD import DPADModel        # TensorFlow
+```
 
+## Learning a model
+
+Configure and fit a causal or bidirectional-smoothing DPAD model to neural (`Y`) and behavioral (`Z`) data:
+
+```python
+# Causal DPAD (default)
 model = DPADModel()
-args = DPADModel.prepare_args("DPAD_Cz1HL64U_xSmth_ErSV40")
+args = DPADModel.prepare_args("DPAD_Cz1HL64U_ErSV40")
 model.fit(Y_train.T, Z_train.T, nx=4, n1=1, epochs=500, **args)
-z_prediction, y_prediction, states = model.predict(Y_test)
+
+# Bidirectional smoothing DPAD (add `xSmth`)
+model_smth = DPADModel()
+args_smth = DPADModel.prepare_args("DPAD_Cz1HL64U_xSmth_ErSV40")
+model_smth.fit(Y_train.T, Z_train.T, nx=4, n1=1, epochs=500, **args_smth)
 ```
 
-Here signals are time-by-feature arrays before transposing for fitting. Remove `xSmth` for causal inference. The PyTorch API also accepts `time_first=True` during fitting. See the [PyTorch guide](pytorch/README.md) for supported controls.
+Inputs:
+- `Y_train` and `Z_train` are `time x feature` arrays (transposed to `feature x time` for `fit`; the PyTorch API also accepts `time_first=True`). Trial-structured data can be passed as lists of arrays.
+- `nx` is the total latent state dimension, and `n1` is the number of states prioritized for behaviorally relevant dynamics (`0 <= n1 <= nx`).
+- `DPADModel.prepare_args(...)` parses method-code strings controlling architecture and training options (for example, `Cz1HL64U` for a 1-hidden-layer 64-unit behavior readout, `xSmth` for bidirectional smoothing, and `ErSV40` for early stopping).
 
-## Downstream forecasting
+See the [PyTorch guide](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/README.md) for backend-specific controls and [DPADModelDoc.md](https://github.com/ShanechiLab/DPAD/blob/main/source/DPAD/DPADModelDoc.md) for model equations.
 
-After fitting the base model, fit autonomous dynamics and separate readouts on frozen forward states:
+## Extracting latent states using learned models
+
+Once a model is fitted, apply it to new neural data (`time x feature`):
 
 ```python
-forecaster = model.fit_forward(
-    Y_fit, Z_fit, context_length=128,
-    model_args={"horizons": range(1, 11), "seed": 42},
-    Y_validation=Y_val, Z_validation=Z_val,
-    epochs=350, learning_rate=1e-3, weight_decay=1e-4,
-)
-future = model.predict_forward(Y_observed)
+z_pred, y_pred, x_pred = model.predict(Y_test)
 ```
 
-All forecasting arrays are time first. For continuous data, windows are created independently within each partition. For trials, provide same-trial future labels as the third and fourth arguments. Future samples are targets only, never encoder inputs. The stage-1 state dimension must satisfy `0<n1<=nx`.
+Outputs:
+- `z_pred`: predicted (causal) or smoothed (bidirectional) behavioral signal.
+- `y_pred`: predicted or smoothed neural activity.
+- `x_pred`: extracted latent state trajectory (with the first `n1` dimensions prioritized for behavior).
 
-Only `A_fw`, `Cy_fw`, and `Cz_fw` are learned in this phase; the base model and its predictions remain fixed. Continuous targets use MSE in training-normalized units; count targets use Poisson negative log-likelihood. Horizons are averaged over both signals, weighted by their feature counts. Checkpoints and optional restarts are selected by validation loss.
+> **Optional downstream forecasting (NLB evaluation):** For multi-step autonomous forecasting on frozen forward states, fitted models also provide `fit_forward` / `predict_forward` and `ForecastEnsemble`. See the [PyTorch guide](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/README.md) and the [downstream forecasting](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/notebooks/02_downstream_forecasting.ipynb) and [validation ensembles](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/notebooks/03_validation_ensembles.ipynb) notebooks.
 
-The method-code interface can also run both steps:
+# Usage examples
 
-```python
-args = DPADModel.prepare_args(
-    "DPAD_Cz1HL64U_xSmth_stage1_loss3_sta1;1;10_FwLR1m_FwWD100u_FwE350"
-)
-model.fit(Y_train.T, Z_train.T, nx=4, n1=1, epochs=500, **args)
-```
+- [TensorFlow: DPAD simulation and smoothing](https://github.com/ShanechiLab/DPAD/blob/main/source/DPAD/example/DPAD_tutorial.ipynb)
+- [PyTorch: DPAD simulation and smoothing](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/example/DPAD_tutorial.ipynb)
+- [TensorFlow: neural–behavioral data](https://github.com/ShanechiLab/DPAD/blob/main/source/DPAD/example/DPAD_tutorial2.ipynb)
+- [PyTorch: causal and smoothed trial models](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/notebooks/01_causal_and_smoothing.ipynb)
+- [PyTorch: downstream spike-count forecasting](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/notebooks/02_downstream_forecasting.ipynb)
+- [PyTorch: validation-selected forecast ensembles](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/notebooks/03_validation_ensembles.ipynb)
 
-The forecasting horizons do not modify the base model's smoothing or causal objective. Both backends use the same downstream parsing, loss definition, initialization rules, and validation selection; independent random draws and trained parameters are not identical.
+The first two tutorials use the same bundled continuous neural and behavior signals (no data download is needed) to demonstrate causal and bidirectional DPAD fitting, decoding, and neural prediction.
 
-`ForecastEnsemble`, available from either backend, is one shared implementation. It fits nonnegative, sum-to-one weights on validation firing-rate predictions and applies fixed weights to test predictions. See the ensemble notebook for a complete example.
-
-## Command-line examples
-
-```bash
-python examples/run_public_sample.py --backend torch --epochs 500 --batch-size 32
-python examples/run_public_sample.py --backend tensorflow --epochs 500
-python examples/forecast_public_sample.py --backend torch \
-  --base-model outputs/public_tutorial/torch_smoothing_cz.pt \
-  --output outputs/forecast_torch
-```
-
-A quick execution check can use `--samples 4000 --epochs 1`; this is not a convergence test.
-
-## Tests
+# Tests
 
 ```bash
 python -m pip install -e '.[all,examples,dev]'
@@ -94,18 +134,17 @@ python -m pytest tests pytorch/tests
 python -m build
 ```
 
-The tests check frozen encoders, window boundaries, checkpoint reloads, initialization rules, and cross-backend forecasting losses and gradients. Backend-specific tests skip when that framework is not installed.
+Backend-specific tests skip automatically when that framework is not installed.
 
-See the [PyTorch guide](pytorch/README.md) for backend-specific controls and NLB evaluation. TensorFlow model equations are described in [DPADModelDoc.md](source/DPAD/DPADModelDoc.md).
+See the [PyTorch guide](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/README.md) for backend-specific controls and NLB evaluation, and [DPADModelDoc.md](https://github.com/ShanechiLab/DPAD/blob/main/source/DPAD/DPADModelDoc.md), [RNNModelDoc.md](https://github.com/ShanechiLab/DPAD/blob/main/source/DPAD/RNNModelDoc.md), and [RegressionModelDoc.md](https://github.com/ShanechiLab/DPAD/blob/main/source/DPAD/RegressionModelDoc.md) for the mathematical formulation of the core classes.
 
-## Citation
+# Change Log
 
-Omid G. Sani, Bijan Pesaran, and Maryam M. Shanechi.
-*Dissociative and prioritized modeling of behaviorally relevant neural dynamics using recurrent neural networks.* Nature Neuroscience (2024).
-[Paper](https://doi.org/10.1038/s41593-024-01731-2).
-[Preprint](https://doi.org/10.1101/2021.09.03.458628).
+You can see the change log in [ChangeLog.md](https://github.com/ShanechiLab/DPAD/blob/main/ChangeLog.md).
 
-## License
+# License
 
-Copyright © 2024 University of Southern California. Available for educational, research, and non-profit use under [LICENSE.md](LICENSE.md). See [PyTorch attribution](pytorch/NOTICE.md) for additional citation information.
-
+Copyright (c) 2024 University of Southern California. 
+See full notice in [LICENSE.md](https://github.com/ShanechiLab/DPAD/blob/main/LICENSE.md). 
+Omid G. Sani and Maryam M. Shanechi  
+Shanechi Lab, University of Southern California
