@@ -87,3 +87,21 @@ def test_bidirectional_bw_init_from_fw_and_legacy_mode(tmp_path):
     m_leg.fit(y.T, z.T, nx=2, n1=1, epochs=1, verbose=False, enable_forward_pred=False, **args_leg)
     assert m_leg.model1.bw_init_from_fw is False
     assert m_leg.model1.rnn.stateful is True
+
+
+def test_count_process_model2_cz_full_predictions_positive():
+    from DPAD import DPADModel
+
+    rng = np.random.default_rng(11)
+    y = [rng.poisson(2.0, size=(3, 12)).astype(np.float32) for _ in range(8)]
+    z = [rng.poisson(1.5, size=(2, 12)).astype(np.float32) for _ in range(8)]
+    model = DPADModel()
+    model.fit(
+        y, z, nx=2, n1=2, epochs=2, batch_size=4,
+        YType="count_process", ZType="count_process",
+        bidirectional=True, LSTM_cell=True,
+        enable_forward_pred=False, verbose=False,
+    )
+    zp, yp, _ = model.predict(y[0].T)
+    assert zp.shape == (12, 2) and yp.shape == (12, 3)
+    assert np.all(zp > 0) and np.all(yp > 0)

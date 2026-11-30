@@ -424,6 +424,8 @@ class RegressionModel(tf.keras.layers.Layer, ModelWithFitWithRetry, Reconstructa
                             np.ones((X_out.shape[0], X_out.shape[1], self.num_classes))
                             / self.num_classes
                         )
+                    elif self.prior_pred_op == "multiply":  # Multiplicative identity
+                        prior_pred = np.ones_like(X_out)
                     else:  # Default is zero
                         prior_pred = np.zeros_like(X_out)
                 if self.num_classes is not None:
@@ -485,6 +487,8 @@ class RegressionModel(tf.keras.layers.Layer, ModelWithFitWithRetry, Reconstructa
                     np.ones((self.n_out, X_in.shape[1], self.num_classes))
                     / self.num_classes
                 )
+            elif self.prior_pred_op == "multiply":  # Multiplicative identity
+                prior_pred = np.ones((self.n_out, X_in.shape[1]))
             else:  # Default is zero
                 prior_pred = np.zeros((self.n_out, X_in.shape[1]))
         if not hasattr(
