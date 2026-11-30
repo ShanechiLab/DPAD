@@ -1288,10 +1288,15 @@ class DPADModel(PredictorModel):
                         len(steps_ahead_model1) : 2 * len(steps_ahead_model1)
                     ]
                     if verbose:
+                        ZTrue_val = (
+                            self.prep_observation_for_training(Z_validation, ZType)[1]
+                            if ZType == "cat"
+                            else Z_validation.T
+                        )
                         logger.info(
                             "Validation Z pred after fitting RNN1: \n"
                             + getLossLogStr(
-                                Z_validation.T,
+                                ZTrue_val,
                                 shift_ms_to_1s_series(
                                     allZp1_steps_val,
                                     steps_ahead_model1,
