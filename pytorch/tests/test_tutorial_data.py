@@ -89,7 +89,7 @@ def test_metrics_shapes_constants_and_nonfinite():
 def test_tutorial_runner_smoke_and_exact_cache(tmp_path):
     import importlib.util
 
-    script = Path(__file__).resolve().parents[1] / "examples/public_tutorial.py"
+    script = Path(__file__).resolve().parents[1] / "example/scripts/public_tutorial.py"
     spec = importlib.util.spec_from_file_location("public_tutorial", script)
     runner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runner)

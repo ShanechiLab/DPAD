@@ -4,8 +4,7 @@ include pytorch/README.md pytorch/LICENSE.md pytorch/NOTICE.md
 recursive-include docs *.md
 recursive-include source *.py *.md *.ipynb
 recursive-include pytorch/src *.py
-recursive-include pytorch/notebooks *.ipynb
-recursive-include pytorch/examples *.py
+recursive-include pytorch/example *.ipynb *.py
 recursive-include pytorch/configs *.json
 recursive-include pytorch/data *.md *.npz
 recursive-include pytorch/docs *.md

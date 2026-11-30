@@ -13,7 +13,7 @@ The package provides:
 - Forecast ensembles with weights selected on validation data.
 
 The Python API follows the `fit`/`predict` pattern. TensorFlow and PSID are
-not required. Start with the [causal and smoothing notebook](notebooks/01_causal_and_smoothing.ipynb)
+not required. Start with the [causal and smoothing notebook](example/01_causal_and_smoothing.ipynb)
 or the [public simulation tutorial](example/DPAD_tutorial.ipynb).
 
 ## Installation
@@ -197,9 +197,9 @@ each trial. Targets always belong to the same trial as their source state.
 These commands use synthetic spike counts and require no data download:
 
 ```bash
-python pytorch/examples/train_pytorch.py --demo --mode causal --epochs 3 --output outputs/causal.pt
-python pytorch/examples/train_pytorch.py --demo --mode smoothing --epochs 3 --output outputs/smoothing.pt
-python pytorch/examples/train_forecast.py --demo --base-model outputs/smoothing.pt --epochs 3 --output outputs/forecast.pt
+python pytorch/example/scripts/train_pytorch.py --demo --mode causal --epochs 3 --output outputs/causal.pt
+python pytorch/example/scripts/train_pytorch.py --demo --mode smoothing --epochs 3 --output outputs/smoothing.pt
+python pytorch/example/scripts/train_forecast.py --demo --base-model outputs/smoothing.pt --epochs 3 --output outputs/forecast.pt
 ```
 
 To use your own data, replace `--demo` with `--data dataset.npz`. Required keys
@@ -211,8 +211,8 @@ Test future targets are used only for evaluation.
 Example configurations are provided in [configs/](configs/):
 
 ```bash
-python pytorch/examples/train_pytorch.py --data dataset.npz --config pytorch/configs/smoothing.json --output outputs/model.pt
-python pytorch/examples/train_forecast.py --data dataset.npz --base-model outputs/model.pt --config pytorch/configs/downstream.json --output outputs/forecast.pt
+python pytorch/example/scripts/train_pytorch.py --data dataset.npz --config pytorch/configs/smoothing.json --output outputs/model.pt
+python pytorch/example/scripts/train_forecast.py --data dataset.npz --base-model outputs/model.pt --config pytorch/configs/downstream.json --output outputs/forecast.pt
 ```
 
 ## Forecast ensembles
@@ -222,9 +222,9 @@ settings. Each forecasting run saves validation and test predictions in a
 `.predictions.npz` file. For example, using the synthetic smoothing model above:
 
 ```bash
-python pytorch/examples/train_forecast.py --demo --base-model outputs/smoothing.pt --seed 1 --epochs 3 --output outputs/forecast1.pt
-python pytorch/examples/train_forecast.py --demo --base-model outputs/smoothing.pt --seed 2 --epochs 3 --output outputs/forecast2.pt
-python pytorch/examples/fit_ensemble.py --demo \
+python pytorch/example/scripts/train_forecast.py --demo --base-model outputs/smoothing.pt --seed 1 --epochs 3 --output outputs/forecast1.pt
+python pytorch/example/scripts/train_forecast.py --demo --base-model outputs/smoothing.pt --seed 2 --epochs 3 --output outputs/forecast2.pt
+python pytorch/example/scripts/fit_ensemble.py --demo \
   --predictions outputs/forecast1.predictions.npz outputs/forecast2.predictions.npz \
   --ranking fp_bps --top-k 2 --horizon-groups 1:4,5:7,8:10 \
   --output outputs/ensemble.npz
@@ -247,9 +247,9 @@ rate/count predictions, not Gaussian observations.
 
 ## Notebooks
 
-- [Causal inference and smoothing](notebooks/01_causal_and_smoothing.ipynb)
-- [Downstream forecasting](notebooks/02_downstream_forecasting.ipynb)
-- [Validation-selected ensembles](notebooks/03_validation_ensembles.ipynb)
+- [Causal inference and smoothing](example/01_causal_and_smoothing.ipynb)
+- [Downstream forecasting](example/02_downstream_forecasting.ipynb)
+- [Validation-selected ensembles](example/03_validation_ensembles.ipynb)
 - [Nonlinear and linear DPAD on the public simulation](example/DPAD_tutorial.ipynb)
 
 The simulation dataset is bundled in a NumPy format that requires no
@@ -260,7 +260,7 @@ measured scores and figures.
 The sample experiments can also be run from the command line:
 
 ```bash
-python pytorch/examples/public_tutorial.py --backend torch --epochs 500
+python pytorch/example/scripts/public_tutorial.py --backend torch --epochs 500
 ```
 
 This fits nonlinear, linear and smoothed models and scores the complete held-out
@@ -283,8 +283,8 @@ The tutorials distinguish neural reconstruction from forecasting.
 
 The optional NLB runner fits held-out neural prediction and downstream
 forecasting from processed HDF5 tensors. Run
-`python pytorch/examples/train_nlb.py --help` and
-`python pytorch/examples/evaluate_nlb.py --help` from the repository root
+`python pytorch/example/scripts/train_nlb.py --help` and
+`python pytorch/example/scripts/evaluate_nlb.py --help` from the repository root
 for the available controls. The evaluator scores prediction files without
 uploading data.
 

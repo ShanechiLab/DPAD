@@ -110,3 +110,118 @@ def prediction_metrics(true, predicted, *, burn_in=0):
         "CC_per_dim": cc.tolist(),
         "R2_per_dim": r2.tolist(),
     }
+
+
+def generate_slow_forecast_sample(*, seed=42, samples=40000, train_ratio=0.6):
+    """Generate a slower 4-state nonlinear-Cz system suitable for smoothing and multi-step forecasting.
+
+    Uses the same 4-state + sinusoidal Cz structure as the main tutorial simulation,
+    but with slower oscillatory eigenvalues (|lambda| = 0.95 for behavior-relevant states,
+    0.92 for neural-only states) and 4D noisy neural observations so both bidirectional
+    smoothing and 10-step autonomous forecasting have substantial, interpretable headroom.
+    """
+    rng = np.random.default_rng(seed)
+    A = np.array(
+        [
+            [0.95, -0.12, 0.0, 0.0],
+            [0.12, 0.95, 0.0, 0.0],
+            [0.0, 0.0, 0.90, -0.20],
+            [0.0, 0.0, 0.20, 0.90],
+        ],
+        dtype=np.float64,
+    )
+    Cy = rng.normal(0.0, 0.7, (4, 4))
+    q_std, r_std, z_std = 0.12, 0.6, 0.15
+    Q = (q_std**2) * np.eye(4)
+    R = (r_std**2) * np.eye(4)
+    lin, amp, freq = 0.6, 0.5, 0.7
+
+    x = np.zeros((samples, 4), dtype=np.float64)
+    for t in range(1, samples):
+        x[t] = x[t - 1] @ A.T + rng.normal(0.0, q_std, 4)
+    y = (x @ Cy.T + rng.normal(0.0, r_std, (samples, 4))).astype(np.float32)
+    z = (
+        lin * x[:, 0] + amp * np.sin(freq * x[:, 0]) + rng.normal(0.0, z_std, samples)
+    )[:, None].astype(np.float32)
+
+    n_train = int(train_ratio * samples)
+    return {
+        "y_train": y[:n_train],
+        "z_train": z[:n_train],
+        "y_test": y[n_train:],
+        "z_test": z[n_train:],
+        "nx": 4,
+        "n1": 2,
+        "A": A,
+        "Cy": Cy,
+        "Q": Q,
+        "R": R,
+        "cz_lin": lin,
+        "cz_amp": amp,
+        "cz_freq": freq,
+    }
+
+
+def ideal_slow_forecast_metrics(
+    sample, *, context_length=128, horizons=range(1, 11), stride=32
+):
+    """Exact Bayes-optimal causal, RTS smoothing, and h-step forecast R2 for generate_slow_forecast_sample."""
+    from . import forecast_windows
+
+    A, Cy, Q, R = sample["A"], sample["Cy"], sample["Q"], sample["R"]
+    lin, amp, freq = sample["cz_lin"], sample["cz_amp"], sample["cz_freq"]
+    y_test, z_test = sample["y_test"], sample["z_test"]
+    n_test = len(y_test)
+
+    xp, Pp = np.zeros((n_test, 4)), np.zeros((n_test, 4, 4))
+    xf, Pf = np.zeros((n_test, 4)), np.zeros((n_test, 4, 4))
+    x_pr, P_pr = np.zeros(4), np.eye(4)
+    for t in range(n_test):
+        xp[t], Pp[t] = x_pr, P_pr
+        S = Cy @ P_pr @ Cy.T + R
+        K = P_pr @ Cy.T @ np.linalg.inv(S)
+        xf[t] = x_pr + K @ (y_test[t] - Cy @ x_pr)
+        Pf[t] = (np.eye(4) - K @ Cy) @ P_pr
+        x_pr = A @ xf[t]
+        P_pr = A @ Pf[t] @ A.T + Q
+
+    xs, Ps = xf.copy(), Pf.copy()
+    for t in range(n_test - 2, -1, -1):
+        J = Pf[t] @ A.T @ np.linalg.inv(Pp[t + 1])
+        xs[t] = xf[t] + J @ (xs[t + 1] - xp[t + 1])
+        Ps[t] = Pf[t] + J @ (Ps[t + 1] - Pp[t + 1]) @ J.T
+
+    def _mmse_z(mu, var):
+        return (
+            lin * mu + amp * np.exp(-0.5 * (freq**2) * var) * np.sin(freq * mu)
+        )[:, None]
+
+    z_id_causal = _mmse_z(xp[:, 0], Pp[:, 0, 0])
+    z_id_smooth = _mmse_z(xs[:, 0], Ps[:, 0, 0])
+
+    horizons = list(horizons)
+    test_win = forecast_windows(
+        y_test, z_test, context_length=context_length, horizons=horizons, stride=stride
+    )
+    starts = context_length + np.arange(test_win[3].shape[0]) * stride
+
+    A_pow = np.eye(4)
+    P_h = Pp[-1].copy()
+    ideal_forecast_r2 = []
+    max_h = max(horizons)
+    h_to_idx = {h: idx for idx, h in enumerate(horizons)}
+    for h in range(1, max_h + 1):
+        if h in h_to_idx:
+            mu_h = (xp[starts] @ A_pow.T)[:, 0]
+            z_h = _mmse_z(mu_h, float(P_h[0, 0]))
+            ideal_forecast_r2.append(
+                prediction_metrics(test_win[3][:, h_to_idx[h]], z_h)["R2"]
+            )
+        P_h = A @ P_h @ A.T + Q
+        A_pow = A @ A_pow
+
+    return {
+        "causal_R2": prediction_metrics(z_test, z_id_causal)["R2"],
+        "smoothing_R2": prediction_metrics(z_test, z_id_smooth)["R2"],
+        "forecast_R2": ideal_forecast_r2,
+    }
