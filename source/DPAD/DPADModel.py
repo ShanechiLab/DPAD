@@ -547,6 +547,7 @@ class DPADModel(PredictorModel):
         linear_cell=False,  # If true, will use a linear cell instead of general regression cell (JUST FOR TESTS)
         LSTM_cell=False,  # If true, will use an LSTM cell in the RNNs instead of general regression cell
         bidirectional=False,  # If true, will use bidirectional RNNs, resulting in a non-causal inference
+        bw_init_from_fw=True,  # If true (default when bidirectional=True), initialize backward RNN from final forward state on stateless blocks; set False for legacy zero-initialized stateful backward pass
         allow_nonzero_Cz2=True,  # If true, will use the states in the second stage to add to the decoding of behavior.
         # This usually doesn't help and can even cause some overfitting for very large n2.
         has_Dyz=False,  # If true, will also fit a direct regression from Y to Z
@@ -898,6 +899,7 @@ class DPADModel(PredictorModel):
         self.linear_cell = linear_cell
         self.LSTM_cell = LSTM_cell
         self.bidirectional = bidirectional
+        self.bw_init_from_fw = bw_init_from_fw
         self.optimizer_name = optimizer_name
         self.optimizer_args = optimizer_args
         self.lr_scheduler_name = lr_scheduler_name
@@ -2307,6 +2309,7 @@ class DPADModel(PredictorModel):
                 linear_cell=self.linear_cell,
                 LSTM_cell=self.LSTM_cell,
                 bidirectional=self.bidirectional,
+                bw_init_from_fw=getattr(self, "bw_init_from_fw", True),
                 stateful=self.stateful,
                 out_dist=zDist,
                 optimizer_name=self.optimizer_name,
@@ -2350,6 +2353,7 @@ class DPADModel(PredictorModel):
                 linear_cell=self.linear_cell,
                 LSTM_cell=self.LSTM_cell,
                 bidirectional=self.bidirectional,
+                bw_init_from_fw=getattr(self, "bw_init_from_fw", True),
                 stateful=self.stateful,
                 has_prior_pred=True,  # From stage 1
                 out_dist=yDist,

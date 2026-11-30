@@ -52,3 +52,38 @@ def test_nested_prediction_does_not_add_model_parameters():
     np.testing.assert_array_equal(
         model.predict(np.ones((1, 8))), restored.predict(np.ones((1, 8)))
     )
+
+
+def test_bidirectional_bw_init_from_fw_and_legacy_mode(tmp_path):
+    from DPAD import DPADModel
+
+    rng = np.random.default_rng(7)
+    y = rng.normal(size=(256, 3)).astype(np.float32)
+    z = rng.normal(size=(256, 1)).astype(np.float32)
+    y_test = rng.normal(size=(70, 3)).astype(np.float32)  # Not a multiple of block_samples=16
+
+    # Default xSmth uses bw_init_from_fw=True on stateless blocks and supports arbitrary-length predict + save/load
+    args_new = DPADModel.prepare_args("DPAD_Cz1HL8U_xSmth")
+    assert args_new["bw_init_from_fw"] is True
+    m_new = DPADModel(block_samples=16, batch_size=4)
+    m_new.fit(y.T, z.T, nx=2, n1=1, epochs=1, verbose=False, enable_forward_pred=False, **args_new)
+    assert m_new.model1.bw_init_from_fw is True
+    assert m_new.model1.rnn.stateful is False
+    zp, yp, xp = m_new.predict(y_test)
+    assert zp.shape == (70, 1) and yp.shape == (70, 3) and xp.shape == (70, 4)
+
+    ckpt = tmp_path / "bidir_new.p"
+    m_new.saveToFile(str(ckpt))
+    restored = DPADModel.loadFromFile(str(ckpt))
+    zp2, yp2, xp2 = restored.predict(y_test)
+    np.testing.assert_allclose(zp, zp2, atol=1e-6)
+    np.testing.assert_allclose(yp, yp2, atol=1e-6)
+    np.testing.assert_allclose(xp, xp2, atol=1e-6)
+
+    # Legacy xSmthZeroBW preserves stateful zero-initialized backward pass
+    args_leg = DPADModel.prepare_args("DPAD_Cz1HL8U_xSmth_xSmthZeroBW")
+    assert args_leg["bw_init_from_fw"] is False
+    m_leg = DPADModel(block_samples=16, batch_size=4)
+    m_leg.fit(y.T, z.T, nx=2, n1=1, epochs=1, verbose=False, enable_forward_pred=False, **args_leg)
+    assert m_leg.model1.bw_init_from_fw is False
+    assert m_leg.model1.rnn.stateful is True

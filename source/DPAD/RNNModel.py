@@ -1027,6 +1027,12 @@ class NLRegLSTMCell(NLRegRNNCell):
 
 
 class Bidirectional(tf.keras.layers.Bidirectional):
+    def __init__(self, layer, bw_init_from_fw=False, **kwargs):
+        self.bw_init_from_fw = bw_init_from_fw
+        super().__init__(layer, **kwargs)
+        if self.bw_init_from_fw:
+            self.return_state = False
+
     def call(
         self,
         inputs,
@@ -1083,12 +1089,26 @@ class Bidirectional(tf.keras.layers.Bidirectional):
             y = self.forward_layer(
                 forward_inputs, initial_state=forward_state, **kwargs
             )
-            y_rev = self.backward_layer(
-                backward_inputs, initial_state=backward_state, **kwargs
-            )
+            if self.bw_init_from_fw:
+                fw_final_state = y[-1]
+                y = y[:-1]
+                y_rev = self.backward_layer(
+                    backward_inputs, initial_state=fw_final_state, **kwargs
+                )[:-1]
+            else:
+                y_rev = self.backward_layer(
+                    backward_inputs, initial_state=backward_state, **kwargs
+                )
         else:
             y = self.forward_layer(inputs, **kwargs)
-            y_rev = self.backward_layer(inputs, **kwargs)
+            if self.bw_init_from_fw:
+                fw_final_state = y[-1]
+                y = y[:-1]
+                y_rev = self.backward_layer(
+                    inputs, initial_state=fw_final_state, **kwargs
+                )[:-1]
+            else:
+                y_rev = self.backward_layer(inputs, **kwargs)
 
         if self.return_state:
             states = y[1:] + y_rev[1:]
@@ -1163,6 +1183,10 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
         bidir_merge_mode: (
             str | None
         ) = None,  # How to combine the outputs of the two directions (default: None). If None, determine based on distribution
+        bw_init_from_fw: (
+            bool | None
+        ) = None,  # If true (default when bidirectional=True and initLSSM_backward is None), initialize backward pass from final forward state on stateless blocks
+        allow_stateless_padding: bool = False,
         initLSSM=None,  # An LSSM to initialize the RNN with
         initLSSM_backward=None,  # An LSSM to initialize the backward RNN with
         optimizer_name="Adam",  # Name or constructor of optimizer
@@ -1200,6 +1224,8 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
             "cell_args": cell_args,
             "bidirectional": bidirectional,
             "bidir_merge_mode": bidir_merge_mode,
+            "bw_init_from_fw": bw_init_from_fw,
+            "allow_stateless_padding": allow_stateless_padding,
             "initLSSM": initLSSM,
             "initLSSM_backward": initLSSM_backward,
             "optimizer_name": optimizer_name,
@@ -1268,13 +1294,23 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
         self.log_subdir = ""
         self.bidirectional = bidirectional
         self.bidir_merge_mode = bidir_merge_mode
+        if bw_init_from_fw is None:
+            bw_init_from_fw = bool(bidirectional and initLSSM_backward is None)
+        self.bw_init_from_fw = bool(bidirectional and bw_init_from_fw)
         self.optimizer_name = optimizer_name
         self.optimizer_args = optimizer_args if optimizer_args is not None else {}
         self.lr_scheduler_name = lr_scheduler_name
         self.lr_scheduler_args = (
             lr_scheduler_args if lr_scheduler_args is not None else {}
         )
+        self.allow_stateless_padding = bool(allow_stateless_padding)
+        if self.bw_init_from_fw and stateful:
+            stateful = False
+            self.allow_stateless_padding = True
         self.stateful = stateful
+        self.constructor_kwargs["bw_init_from_fw"] = self.bw_init_from_fw
+        self.constructor_kwargs["allow_stateless_padding"] = self.allow_stateless_padding
+        self.constructor_kwargs["stateful"] = self.stateful
         self.steps_ahead = steps_ahead
         self.steps_ahead_loss_weights = steps_ahead_loss_weights
         self.enable_forward_pred = enable_forward_pred
@@ -1313,6 +1349,8 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
             "cell_args",
             "bidirectional",
             "bidir_merge_mode",
+            "bw_init_from_fw",
+            "allow_stateless_padding",
             "initLSSM",
             "optimizer_name",
             "optimizer_args",
@@ -1406,11 +1444,43 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
                 cell, return_sequences=True, stateful=self.stateful
             )
         else:
+            if self.bw_init_from_fw:
+                bw_cell_args = {**self.cell_args, "learn_initial_state": False}
+                if self.linear_cell:
+                    cell_bw = MinimalRNNCell(
+                        self.nx, ny_out=self.ny_out, **bw_cell_args
+                    )
+                else:
+                    NLRegRNNCellClass = (
+                        NLRegLSTMCell if self.LSTM_cell else NLRegRNNCell
+                    )
+                    cell_bw = NLRegRNNCellClass(
+                        self.nx,
+                        ny_out=self.ny_out,
+                        nft=self.nft,
+                        n1_in=self.n1_in,
+                        missing_marker=self.missing_marker,
+                        steps_ahead=self.steps_ahead,
+                        enable_forward_pred=self.enable_forward_pred,
+                        multi_step_with_A_KC=self.multi_step_with_A_KC,
+                        use_feedthrough_in_fw=self.use_feedthrough_in_fw,
+                        name=self.name + "bw_",
+                        **bw_cell_args,
+                    )
+            else:
+                cell_bw = cell
             self.rnn_fw = tf.keras.layers.RNN(
-                cell, return_sequences=True, stateful=self.stateful
+                cell,
+                return_sequences=True,
+                return_state=self.bw_init_from_fw,
+                stateful=self.stateful,
             )
             self.rnn_bw = tf.keras.layers.RNN(
-                cell, return_sequences=True, stateful=self.stateful, go_backwards=True
+                cell_bw,
+                return_sequences=True,
+                return_state=self.bw_init_from_fw,
+                stateful=self.stateful,
+                go_backwards=True,
             )
             if self.bidir_merge_mode is None:
                 if self.out_dist != "poisson":
@@ -1421,6 +1491,7 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
                 self.rnn_fw,
                 backward_layer=self.rnn_bw,
                 merge_mode=self.bidir_merge_mode,
+                bw_init_from_fw=self.bw_init_from_fw,
             )
         self.rnn_outs = self.rnn(self.y_in)  # y_k+1|k is the output
         self.y_out = self.rnn_outs[0]
@@ -1771,7 +1842,7 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
                 # The rest of the arguments will be passed to keras model.fit
                 x=yInTrain,
                 y=yOutTrain,
-                shuffle=False,
+                shuffle=not self.stateful,
                 batch_size=self.batch_size,
                 epochs=epochs,
                 validation_data=validation_data,
@@ -1988,20 +2059,18 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
         num_batch = int(np.ceil(Ndat / (self.batch_size * self.block_samples)))
         output_shape = (num_batch * self.batch_size, self.block_samples, data_dim)
 
-        if self.rnn.stateful:
-            in_y_ext = np.concatenate(
-                (
-                    in_y,
-                    append_val
-                    * np.ones(
-                        (
-                            data_dim,
-                            num_batch * self.batch_size * self.block_samples - Ndat,
-                        )
-                    ),
-                ),
-                axis=1,
-            )
+        if self.rnn.stateful or getattr(self, "allow_stateless_padding", False):
+            pad_len = num_batch * self.batch_size * self.block_samples - Ndat
+            if (
+                getattr(self, "allow_stateless_padding", False)
+                and pad_len > 0
+                and Ndat > 0
+                and not shift_by_one
+            ):
+                pad_tail = np.repeat(in_y[:, -1:], pad_len, axis=1)
+            else:
+                pad_tail = append_val * np.ones((data_dim, pad_len))
+            in_y_ext = np.concatenate((in_y, pad_tail), axis=1)
             first_samples = in_y_ext[:, 0][np.newaxis, :]
             if shift_by_one:
                 # Ignore the first sample and append a dummy sample at the end instead (useful for feedthrough/prior)
@@ -2183,7 +2252,11 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
             self.batch_size == 1 and use_quick_method is not False
         ) or use_quick_method is True:
             # Faster implementation, but only exact if batch_size == 1 (it is noisy around edges of batches)
-            if not self.rnn.stateful and Ndat % self.block_samples != 0:
+            if (
+                not self.rnn.stateful
+                and not getattr(self, "allow_stateless_padding", False)
+                and Ndat % self.block_samples != 0
+            ):
                 raise (
                     Exception(
                         "For non-stateful (trial-based RNNs), input data must be a multiple of block_samples ({})".format(
@@ -2240,7 +2313,9 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
                         [num_batch * self.batch_size * self.block_samples]
                         + list(in_x.shape[2:])
                     )  # Dims: time x dim / for categorical: time x dim x num classes
-                    if self.rnn.stateful:
+                    if self.rnn.stateful or getattr(
+                        self, "allow_stateless_padding", False
+                    ):
                         in_xR = in_x.reshape(new_cat_shape)
                         allXp = in_xR[:N, ...]
                     else:
