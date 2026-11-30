@@ -585,13 +585,14 @@ class DPADModel(PredictorModel):
         optimizer_args=None,  # Dict of arguments for the optimizer
         lr_scheduler_name=None,  # Name of learning rate scheduler class (e.g., ExponentialDecay)
         lr_scheduler_args=None,  # Dict of arguments for the learning rate scheduler
-        honor_validation_data=False,
-        stage1_loss3_forward=False,
-        downstream_args=None,
-        Y_forward=None,
-        Z_forward=None,
-        Y_forward_validation=None,
-        Z_forward_validation=None,
+        honor_validation_data=False,  # If True and Y_validation is provided, use it for validation-based early stopping instead of splitting from training data
+        # Downstream autonomous forward-forecasting arguments (fit on frozen base-model states)
+        stage1_loss3_forward=False,  # If True, also fit a downstream autonomous forecaster after the base DPAD model
+        downstream_args=None,  # Dict of configuration/training arguments for the downstream forecaster
+        Y_forward=None,  # Optional future neural targets for trial-based downstream forecasting
+        Z_forward=None,  # Optional future behavioral targets for trial-based downstream forecasting
+        Y_forward_validation=None,  # Optional future neural validation targets for trial-based downstream forecasting
+        Z_forward_validation=None,  # Optional future behavioral validation targets for trial-based downstream forecasting
     ):
         if stage1_loss3_forward:
             from dpad_shared.forecast import fit_base_and_forward
