@@ -24,7 +24,7 @@ def run_forecast(
     context_length=128,
     cell_type=None,
 ):
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     split = original_sample_split(
         load_public_sample(root / "pytorch/data/public_sample.npz"), samples
     )

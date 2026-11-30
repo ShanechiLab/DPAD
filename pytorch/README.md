@@ -260,7 +260,7 @@ measured scores and figures.
 The sample experiments can also be run from the command line:
 
 ```bash
-python examples/run_public_sample.py --backend torch --epochs 500
+python pytorch/examples/public_tutorial.py --backend torch --epochs 500
 ```
 
 This fits nonlinear, linear and smoothed models and scores the complete held-out

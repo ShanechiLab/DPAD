@@ -118,7 +118,7 @@ Outputs:
 # Usage examples
 
 - [TensorFlow: DPAD simulation and smoothing](https://github.com/ShanechiLab/DPAD/blob/main/source/DPAD/example/DPAD_tutorial.ipynb)
-- [PyTorch: DPAD simulation and smoothing](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/example/DPAD_tutorial.ipynb)
+- [PyTorch: DPAD simulation and smoothing](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/notebooks/DPAD_tutorial.ipynb)
 - [TensorFlow: neural–behavioral data](https://github.com/ShanechiLab/DPAD/blob/main/source/DPAD/example/DPAD_tutorial2.ipynb)
 - [PyTorch: causal and smoothed trial models](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/notebooks/01_causal_and_smoothing.ipynb)
 - [PyTorch: downstream spike-count forecasting](https://github.com/ShanechiLab/DPAD/blob/main/pytorch/notebooks/02_downstream_forecasting.ipynb)
