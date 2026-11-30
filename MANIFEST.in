@@ -1,6 +1,6 @@
 include README.md LICENSE.md ChangeLog.md requirements*.txt
 include data/sample_data.p
-include pytorch/README.md pytorch/LICENSE.md pytorch/NOTICE.md
+include pytorch/README.md
 recursive-include source *.py *.md *.ipynb
 recursive-include pytorch/src *.py
 recursive-include pytorch/example *.ipynb *.py

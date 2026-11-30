@@ -4,8 +4,8 @@
 [`data/sample_data.p` in public TensorFlow DPAD](https://github.com/ShanechiLab/DPAD/blob/41f108bc90252ced19fe3c8eda7eaff2e87c57b3/data/sample_data.p).
 It is the dataset used by the original
 [`DPAD_tutorial.ipynb`](https://github.com/ShanechiLab/DPAD/blob/41f108bc90252ced19fe3c8eda7eaff2e87c57b3/source/DPAD/example/DPAD_tutorial.ipynb),
-not a newly generated substitute. The original project's license/attribution
-are retained in LICENSE.md and NOTICE.md.
+not a newly generated substitute. See [`LICENSE.md`](../../LICENSE.md) for
+license terms.
 
 - 200,000 time samples; one neural signal `y`, one continuous behavior `z`,
   four ground-truth states `x`, and sample times `t`, all in original float64.

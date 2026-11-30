@@ -37,7 +37,7 @@ Issues = "https://github.com/ShanechiLab/DPAD/issues"
 readme = {file = ["README.md"], content-type = "text/markdown"}
 
 [tool.setuptools]
-license-files = ["LICENSE.md", "pytorch/NOTICE.md"]
+license-files = ["LICENSE.md"]
 
 [tool.setuptools.packages.find]
 where = ["source", "pytorch/src"]

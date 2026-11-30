@@ -298,9 +298,9 @@ The tests cover supported cells and state partitions, causal dependence,
 frozen-base preservation, same-trial forecast targets, gradients, checkpoint
 reloads, ensemble aggregation and public-data integrity.
 
-## Citation and license
+## License
 
 Copyright (c) 2024 University of Southern California.
-See full notice in [LICENSE.md](LICENSE.md) and attribution in [NOTICE.md](NOTICE.md).
+See full notice in [LICENSE.md](../LICENSE.md).
 Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi  
 Shanechi Lab, University of Southern California
