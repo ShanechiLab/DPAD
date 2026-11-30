@@ -224,4 +224,6 @@ def ideal_slow_forecast_metrics(
         "causal_R2": prediction_metrics(z_test, z_id_causal)["R2"],
         "smoothing_R2": prediction_metrics(z_test, z_id_smooth)["R2"],
         "forecast_R2": ideal_forecast_r2,
+        "z_ideal_causal": z_id_causal,
+        "z_ideal_smooth": z_id_smooth,
     }
