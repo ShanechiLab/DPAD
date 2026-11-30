@@ -1,4 +1,10 @@
-# Derived from the DPAD implementation. See LICENSE.md and NOTICE.md.
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
+"""
+
 from __future__ import annotations
 import numpy as np
 from scipy.optimize import minimize

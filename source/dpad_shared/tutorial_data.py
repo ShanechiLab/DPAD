@@ -1,5 +1,11 @@
-"""Load and score the original public DPAD simulation without TF dependencies."""
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
 
+Load and score the original public DPAD simulation without TF dependencies.
+"""
 import json
 from pathlib import Path
 

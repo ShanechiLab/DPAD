@@ -1,5 +1,11 @@
-"""Forecast windows and method-code options shared by both backends."""
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
 
+Forecast windows and method-code options shared by both backends.
+"""
 import re
 import copy
 import inspect

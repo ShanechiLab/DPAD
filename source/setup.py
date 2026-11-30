@@ -1,3 +1,10 @@
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
+"""
+
 # Release tutorial:
 # https://packaging.python.org/tutorials/packaging-projects/
 # cd source

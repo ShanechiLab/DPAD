@@ -1,10 +1,15 @@
-"""Reproduce the bundled public TF DPAD simulation with either backend.
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
+
+Reproduce the bundled public TF DPAD simulation with either backend.
 
 The dataset and outer split match the original tutorial. PyTorch training uses
 independent 128-sample blocks; official TensorFlow uses its continuous/stateful
 training implementation. Test scoring uses the same complete held-out sequence.
 """
-
 import argparse
 from contextlib import redirect_stdout
 import json

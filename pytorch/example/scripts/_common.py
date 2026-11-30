@@ -1,5 +1,11 @@
-"""Utilities shared by the command-line examples."""
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
 
+Utilities shared by the command-line examples.
+"""
 import argparse
 import json
 from pathlib import Path

@@ -1,5 +1,11 @@
-"""A fit/predict interface around the original PyTorch DPAD primitives."""
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
 
+A fit/predict interface around the original PyTorch DPAD primitives.
+"""
 from __future__ import annotations
 
 import copy

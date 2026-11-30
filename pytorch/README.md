@@ -300,5 +300,7 @@ reloads, ensemble aggregation and public-data integrity.
 
 ## Citation and license
 
-See [NOTICE.md](NOTICE.md) for the DPAD paper and attribution, and
-[LICENSE.md](LICENSE.md) for the research/noncommercial license.
+Copyright (c) 2024 University of Southern California.
+See full notice in [LICENSE.md](LICENSE.md) and attribution in [NOTICE.md](NOTICE.md).
+Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi  
+Shanechi Lab, University of Southern California

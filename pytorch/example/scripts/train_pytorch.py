@@ -1,5 +1,11 @@
-"""Fit causal or smoothing DPAD from an NPZ file, or run a synthetic demo."""
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
 
+Fit causal or smoothing DPAD from an NPZ file, or run a synthetic demo.
+"""
 from _common import load_data, parser, read_config, write_json
 import torch
 from dpad_torch import DPADModel

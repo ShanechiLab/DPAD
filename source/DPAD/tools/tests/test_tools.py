@@ -1,4 +1,9 @@
-""" Omid Sani, Shanechi Lab, University of Southern California, 2020 """
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
+"""
 
 # pylint: disable=C0103, C0111
 

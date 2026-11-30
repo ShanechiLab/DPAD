@@ -1,5 +1,11 @@
-"""Select and fit an ensemble on validation, then evaluate frozen weights."""
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
 
+Select and fit an ensemble on validation, then evaluate frozen weights.
+"""
 from _common import ROOT, load_data, write_json
 import argparse
 from pathlib import Path

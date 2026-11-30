@@ -1,5 +1,11 @@
-"""Fit the separate downstream forecaster after loading a frozen DPAD model."""
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
 
+Fit the separate downstream forecaster after loading a frozen DPAD model.
+"""
 from _common import load_data, parser, read_config, write_json
 import numpy as np
 import torch

@@ -1,5 +1,11 @@
-"""Train and evaluate PyTorch DPAD using processed NLB trial tensors."""
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
 
+Train and evaluate PyTorch DPAD using processed NLB trial tensors.
+"""
 from _common import parser, read_config, write_json
 from pathlib import Path
 import h5py

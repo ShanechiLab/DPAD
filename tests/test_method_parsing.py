@@ -1,3 +1,10 @@
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
+"""
+
 from dpad_shared.methods import prepare_args
 from dpad_shared.parse_tools import parseMethodCodeArgOptimizer
 

@@ -1,9 +1,14 @@
-"""Convert the original DPAD public simulation into a portable numeric NPZ.
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
+
+Convert the original DPAD public simulation into a portable numeric NPZ.
 
 This one-time conversion uses the original TF/PSID classes to load the trusted
 public pickle. Loading the resulting dataset requires only NumPy.
 """
-
 import argparse
 import hashlib
 import json

@@ -1,5 +1,11 @@
-"""A separately fitted autonomous forecaster with separate forward readouts."""
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
 
+A separately fitted autonomous forecaster with separate forward readouts.
+"""
 from __future__ import annotations
 
 import copy
