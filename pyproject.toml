@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "DPAD"
-version = "0.0.9"
+version = "1.0.0"
 authors = [
     {name = "Omid Sani", email = "omidsani@gmail.com"},
 ]
@@ -22,7 +22,7 @@ dependencies = [
 dynamic = ["readme"]
 
 [project.optional-dependencies]
-tensorflow = ["tensorflow==2.15.1", "PSID==1.2.5", "coloredlogs==15.0.1", "xxhash==3.5.0", "matplotlib>=3.7"]
+tensorflow = ["tensorflow==2.15.1", "PSID>=1.2.5", "coloredlogs==15.0.1", "xxhash==3.5.0", "matplotlib>=3.7"]
 pytorch = ["torch>=2.2"]
 all = ["DPAD[tensorflow,pytorch]", "torch==2.8.0"]
 examples = ["matplotlib>=3.7", "jupyterlab", "nbclient", "nbformat", "sympy==1.14.0", "scikit-learn"]
