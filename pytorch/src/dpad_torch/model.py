@@ -379,6 +379,7 @@ class DPADModel:
         early_stopping_patience=128,
         zscore_inputs=True,
         zscore_per_dim=False,
+        normalize_poisson_inputs=False,
         allow_nonzero_Cz2=True,
         smoothing_ms=None,
         bin_ms=20,
@@ -511,11 +512,14 @@ class DPADModel:
                 else bool(smoothing_causal)
             ),
             y_target_normalized=y_type == "gaussian",
+            normalize_poisson_inputs=bool(normalize_poisson_inputs),
             initialization=initialization,
         )
         self._build(config)
         smoothed = np.concatenate(self._smooth(y))
-        normalize_y = zscore_inputs and y_type == "gaussian"
+        normalize_y = zscore_inputs and (
+            y_type == "gaussian" or normalize_poisson_inputs
+        )
         y_mean = smoothed.mean(axis=0) if normalize_y else np.zeros(self.ny)
         y_scale = (
             smoothed.std(axis=0)
