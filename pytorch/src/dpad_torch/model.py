@@ -190,6 +190,10 @@ class DPADModel:
     ``fit`` follows TensorFlow DPAD's default feature-by-time convention.
     Set ``time_first=True`` to fit time-by-feature sequences. ``predict`` always
     takes and returns time-by-feature sequences, as in TensorFlow DPAD.
+
+    With ``bidirectional=True``, ``bidir_joint_readout=True`` retains the joint
+    readout on concatenated states. Set it to False to train separate primary
+    readouts, summed for Gaussian observations or multiplied for Poisson rates.
     """
 
     def __init__(self, *, device="cpu", seed=42):
@@ -228,9 +232,11 @@ class DPADModel:
     def _build(self, config):
         self.config_ = copy.deepcopy(config)
         c = self.config_
+        c.setdefault("bidir_joint_readout", True)
         self.nx, self.n1 = c["nx"], c["n1"]
         self.ny, self.nz = c["ny"], c["nz"]
         self.bidirectional = c["bidirectional"]
+        self.bidir_joint_readout = c["bidir_joint_readout"]
         self.core = DPAD(
             dense(
                 {
@@ -258,6 +264,7 @@ class DPADModel:
             fit_Cz2=bool(self.nz and c["allow_nonzero_Cz2"]),
             cell_type=c["cell_type"],
             bidirectional=c["bidirectional"],
+            bidir_joint_readout=c["bidir_joint_readout"],
             Cy_observation_model=c["YType"],
             Cz_observation_model=c["ZType"],
             device=self.device,
@@ -353,6 +360,7 @@ class DPADModel:
         batch_size=64,
         LSTM_cell=False,
         bidirectional=False,
+        bidir_joint_readout=True,
         cell_type=None,
         A_args=None,
         K_args=None,
@@ -399,6 +407,8 @@ class DPADModel:
             raise ValueError("nx, epochs, batch_size and patience must be positive")
         if initialization not in ("pytorch", "tensorflow"):
             raise ValueError("initialization must be pytorch or tensorflow")
+        if not isinstance(bidir_joint_readout, (bool, np.bool_)):
+            raise ValueError("bidir_joint_readout must be a boolean")
         y = as_trials(Y, time_first=time_first, name="Y")
         z = as_trials(Z, time_first=time_first, name="Z") if Z is not None else None
         if isinstance(Y, np.ndarray) and Y.ndim == 2:
@@ -485,6 +495,7 @@ class DPADModel:
             nz=z[0].shape[1] if z is not None else 0,
             cell_type=cell_type,
             bidirectional=bool(bidirectional),
+            bidir_joint_readout=bool(bidir_joint_readout),
             YType=y_type,
             ZType=z_type,
             A_args=A_args or {},

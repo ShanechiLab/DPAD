@@ -19,6 +19,40 @@ from .forward_prediction import AutonomousForwardTransition
 _TIME_TESTS = False
 
 
+class _BidirectionalReadout(nn.Module):
+    """Separate directional readouts, summed or multiplied in output space."""
+
+    def __init__(self, config, observation_model):
+        super().__init__()
+        if observation_model not in ("gaussian", "image_gaussian", "poisson"):
+            raise ValueError(
+                "Separate bidirectional readouts require Gaussian or Poisson observations"
+            )
+        self.config = copy.deepcopy(config)
+        self.multiply = observation_model == "poisson"
+        directional_config = copy.deepcopy(config).update_input_output_dims(
+            config.input_size // 2, config.output_size
+        )
+        self.forward_readout = models.MLP(directional_config)
+        self.backward_readout = models.MLP(copy.deepcopy(directional_config))
+
+    def forward(self, states):
+        if states.shape[-1] != self.config.input_size:
+            raise ValueError(
+                "Bidirectional readout expects concatenated directional states"
+            )
+        forward_state, backward_state = states.chunk(2, dim=-1)
+        forward = self.forward_readout(forward_state)
+        backward = self.backward_readout(backward_state)
+        return forward * backward if self.multiply else forward + backward
+
+    def get_regularization_loss(self):
+        return (
+            self.forward_readout.get_regularization_loss()
+            + self.backward_readout.get_regularization_loss()
+        )
+
+
 class DPAD(nn.Module):
     """This class is the full DPAD model (with stage 1 and stage 2 submodels as
     defined by used)."""
@@ -51,6 +85,7 @@ class DPAD(nn.Module):
         forward_within: bool = False,
         fp_side_task: bool = False,
         device: str = "cuda",
+        bidir_joint_readout: bool = True,
         **rnncell_kwargs,
     ):
         super(DPAD, self).__init__()
@@ -63,6 +98,9 @@ class DPAD(nn.Module):
         self.n1 = min(n1, self.nx)
         self.fit_Cz2 = fit_Cz2
         self.bidirectional = bidirectional
+        if not isinstance(bidir_joint_readout, (bool, np.bool_)):
+            raise ValueError("bidir_joint_readout must be a boolean")
+        self.bidir_joint_readout = bool(bidir_joint_readout)
         self.Cy_observation_model = Cy_observation_model
         self.Cz_observation_model = Cz_observation_model
         self.cell_type = cell_type
@@ -136,6 +174,8 @@ class DPAD(nn.Module):
                 self.cell_type,
                 self.bidirectional,
                 posthoc_config,
+                bidir_joint_readout=self.bidir_joint_readout,
+                observation_model=self.Cz_observation_model,
                 forward_steps=self.forward_steps,
                 forward_loss_weights=self.forward_loss_weights,
                 forward_cell_type=self.forward_cell_type,
@@ -168,6 +208,8 @@ class DPAD(nn.Module):
                 self.cell_type,
                 self.bidirectional,
                 posthoc_config,
+                bidir_joint_readout=self.bidir_joint_readout,
+                observation_model=self.Cy_observation_model,
                 forward_steps=self.forward_steps,
                 forward_loss_weights=self.forward_loss_weights,
                 forward_cell_type=self.forward_cell_type,
@@ -268,6 +310,8 @@ class DPAD_SingleStage(nn.Module):
         posthoc_config=None,
         step_ahead_prediction: np.ndarray = None,
         indep_msa: bool = False,
+        bidir_joint_readout: bool = True,
+        observation_model: str = "gaussian",
         **rnncell_kwargs,
     ):
         """Joint multi-modal model used in DPAD. Can be used for either stage 1
@@ -278,6 +322,10 @@ class DPAD_SingleStage(nn.Module):
         The primary modality is different depending on stage 1 vs stage 2. For example,
         in stage one Cz is wrapped with the RNN whereas for stage 2 Cy is wrapped with
         the RNN.
+
+        With bidirectional inference, the primary readout uses concatenated states
+        by default. Set bidir_joint_readout=False for separate directional readouts;
+        secondary decoders continue to use the concatenated states.
         """
         super(DPAD_SingleStage, self).__init__()
         self.device = torch.device(device)
@@ -299,6 +347,7 @@ class DPAD_SingleStage(nn.Module):
             cell_class = custom_cells.RNNCell
             self.A_config = A_config.update_input_output_dims(nx, nx)
         self.bidirectional = bidirectional
+        self.bidir_joint_readout = bidir_joint_readout
         forward_steps = rnncell_kwargs.pop("forward_steps", step_ahead_prediction)
         forward_loss_weights = rnncell_kwargs.pop("forward_loss_weights", None)
         forward_cell_type = rnncell_kwargs.pop("forward_cell_type", None)
@@ -356,7 +405,11 @@ class DPAD_SingleStage(nn.Module):
                 **rnncell_kwargs,
             )
         self.C_config = C_config.update_input_output_dims(nx, C_config.output_size)
-        self.C = models.MLP(C_config)
+        self.C = (
+            _BidirectionalReadout(C_config, observation_model)
+            if self.bidirectional and not self.bidir_joint_readout
+            else models.MLP(C_config)
+        )
         self.C_fw = None
         if self.forward_steps and separate_C:
             C_fw_config = copy.deepcopy(forward_C_config or C_config)
@@ -524,9 +577,11 @@ class DPAD_SingleStage(nn.Module):
 
     @staticmethod
     def _apply_forward_readout(base_readout, forward_readout, state, input_size):
-        """Apply a separate head, or reuse the base head with a zero backward half."""
+        """Apply a separate head, a directional head, or a zero-padded joint head."""
         if forward_readout is not None:
             return forward_readout(state)
+        if isinstance(base_readout, _BidirectionalReadout):
+            return base_readout.forward_readout(state)
         if input_size == state.shape[-1]:
             return base_readout(state)
         if input_size == 2 * state.shape[-1]:
