@@ -548,6 +548,7 @@ class DPADModel(PredictorModel):
         LSTM_cell=False,  # If true, will use an LSTM cell in the RNNs instead of general regression cell
         bidirectional=False,  # If true, will use bidirectional RNNs, resulting in a non-causal inference
         bw_init_from_fw=True,  # If true (default when bidirectional=True), initialize backward RNN from final forward state on stateless blocks; set False for legacy zero-initialized stateful backward pass
+        bidir_joint_readout=True,  # If true (default when bidirectional=True), use shared K and a single joint readout C([x_fw; x_bw]) during RNN training; set False for legacy separate directional readouts
         allow_nonzero_Cz2=True,  # If true, will use the states in the second stage to add to the decoding of behavior.
         # This usually doesn't help and can even cause some overfitting for very large n2.
         has_Dyz=False,  # If true, will also fit a direct regression from Y to Z
@@ -900,6 +901,7 @@ class DPADModel(PredictorModel):
         self.LSTM_cell = LSTM_cell
         self.bidirectional = bidirectional
         self.bw_init_from_fw = bw_init_from_fw
+        self.bidir_joint_readout = bidir_joint_readout
         self.optimizer_name = optimizer_name
         self.optimizer_args = optimizer_args
         self.lr_scheduler_name = lr_scheduler_name
@@ -1623,11 +1625,21 @@ class DPADModel(PredictorModel):
             allX = np.empty((nx, Ndat))
             allX[:] = np.nan
 
-        if (
-            Z is not None
-            and nz > 0
-            and (model2_Cz_Full or n1 == 0 or (n1 > 0 and n2 > 0 and allow_nonzero_Cz2))
-        ):
+        use_model2_Cz = (
+            (
+                model2_Cz_Full
+                and not (
+                    bidirectional
+                    and bidir_joint_readout
+                    and not linear_cell
+                    and n1 > 0
+                    and n2 == 0
+                )
+            )
+            or n1 == 0
+            or (n1 > 0 and n2 > 0 and allow_nonzero_Cz2)
+        )
+        if Z is not None and nz > 0 and use_model2_Cz:
             if epochs > 0 or not skip_predictions:
                 # Prepare input to regression model2_Cz (regression from stage 2 or all states to behavior)
                 allXpForCz, priorForCzFit, ZRep2 = self.prepare_inputs_to_model2_Cz(
@@ -2310,6 +2322,7 @@ class DPADModel(PredictorModel):
                 LSTM_cell=self.LSTM_cell,
                 bidirectional=self.bidirectional,
                 bw_init_from_fw=getattr(self, "bw_init_from_fw", True),
+                bidir_joint_readout=getattr(self, "bidir_joint_readout", True),
                 stateful=self.stateful,
                 out_dist=zDist,
                 optimizer_name=self.optimizer_name,
@@ -2354,6 +2367,7 @@ class DPADModel(PredictorModel):
                 LSTM_cell=self.LSTM_cell,
                 bidirectional=self.bidirectional,
                 bw_init_from_fw=getattr(self, "bw_init_from_fw", True),
+                bidir_joint_readout=getattr(self, "bidir_joint_readout", True),
                 stateful=self.stateful,
                 has_prior_pred=True,  # From stage 1
                 out_dist=yDist,
@@ -2373,11 +2387,21 @@ class DPADModel(PredictorModel):
             model2 = None
 
         # Step 4
-        if self.nz > 0 and (
-            self.model2_Cz_Full
+        use_model2_Cz = (
+            (
+                self.model2_Cz_Full
+                and not (
+                    self.bidirectional
+                    and getattr(self, "bidir_joint_readout", True)
+                    and not self.linear_cell
+                    and self.n1 > 0
+                    and self.n2 == 0
+                )
+            )
             or self.n1 == 0
             or (self.n1 > 0 and self.n2 > 0 and self.allow_nonzero_Cz2)
-        ):
+        )
+        if self.nz > 0 and use_model2_Cz:
             reg_args = copy.deepcopy(self.Cz2_args)
             reg_args["has_prior_pred"] = True  # From stage 1
             this_log_dir = (
@@ -2408,6 +2432,8 @@ class DPADModel(PredictorModel):
                     "" if self.log_dir == "" else os.path.join(self.log_dir, "Cz2_fw")
                 )
                 input_dim = self.n2 if not self.model2_Cz_Full else self.n1 + self.n2
+                if self.bidirectional:
+                    input_dim *= 2
                 model2_Cz_fw = RegressionModel(
                     input_dim,  # Without feedthrough even if nu > 0 and without Dyz
                     self.nz,
@@ -2453,7 +2479,7 @@ class DPADModel(PredictorModel):
                 )
                 # model1_Cy_fw [if not full]: regression with input: [x1], outputs: y
                 model1_Cy_fw = RegressionModel(
-                    self.n1,  # Without feedthrough even if nu > 0
+                    2 * self.n1 if self.bidirectional else self.n1,  # Without feedthrough even if nu > 0
                     self.ny,
                     name="model1_Cy_fw_",
                     log_dir=this_log_dir,
@@ -2497,7 +2523,7 @@ class DPADModel(PredictorModel):
                 )
                 # model1_Cy_fw [if full]: regression with input: [x1,x2], outputs: y
                 model1_FCy_fw = RegressionModel(
-                    self.n1 + self.n2,  # Without feedthrough even if nu > 0
+                    2 * (self.n1 + self.n2) if self.bidirectional else self.n1 + self.n2,  # Without feedthrough even if nu > 0
                     self.ny,
                     name="model1_FCy_fw_",
                     log_dir=this_log_dir,

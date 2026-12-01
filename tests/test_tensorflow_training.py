@@ -112,3 +112,105 @@ def test_count_process_model2_cz_full_predictions_positive():
     zp, yp, _ = model.predict(y[0].T)
     assert zp.shape == (12, 2) and yp.shape == (12, 3)
     assert np.all(zp > 0) and np.all(yp > 0)
+
+
+@pytest.mark.parametrize("lstm", [False, True])
+@pytest.mark.parametrize("n1", [0, 1, 2])
+def test_bidirectional_joint_readout_shared_k_and_partitions(lstm, n1, tmp_path):
+    from DPAD import DPADModel
+
+    rng = np.random.default_rng(19 + n1 + int(lstm))
+    y = rng.normal(size=(128, 3)).astype(np.float32)
+    z = rng.normal(size=(128, 2)).astype(np.float32)
+    y_test = rng.normal(size=(40, 3)).astype(np.float32)
+
+    code = "DPAD_CzCy1HL8U_xSmth" + ("_LSTM" if lstm else "")
+    args = DPADModel.prepare_args(code)
+    assert args["bidir_joint_readout"] is True
+    model = DPADModel(block_samples=16, batch_size=4)
+    model.fit(y.T, z.T, nx=2, n1=n1, epochs=2, verbose=False, enable_forward_pred=False, **args)
+
+    if n1 > 0:
+        assert model.model1.bidir_joint_readout is True
+        assert model.model1.C_bidir is not None
+        assert model.model1.C_bidir.n_in == 2 * n1
+        cells1 = model.model1.get_cells()
+        assert cells1["fw"].C is None and cells1["bw"].C is None
+        assert cells1["bw"].K is cells1["fw"].K
+    if n1 == 2:
+        # When n1 == nx, Stage 1's end-to-end joint C_bidir is preserved directly
+        assert model.model2_Cz is None
+    if 2 - n1 > 0:
+        assert model.model2.bidir_joint_readout is True
+        assert model.model2.C_bidir is not None
+        assert model.model2.C_bidir.n_in == 2 * (2 - n1)
+        cells2 = model.model2.get_cells()
+        assert cells2["fw"].C is None and cells2["bw"].C is None
+        assert cells2["bw"].K is cells2["fw"].K
+
+    zp, yp, xp = model.predict(y_test)
+    assert zp.shape == (40, 2) and yp.shape == (40, 3) and xp.shape == (40, 4)
+    assert np.isfinite(zp).all() and np.isfinite(yp).all() and np.isfinite(xp).all()
+
+    ckpt = tmp_path / f"joint_{lstm}_{n1}.p"
+    model.saveToFile(str(ckpt))
+    restored = DPADModel.loadFromFile(str(ckpt))
+    zp2, yp2, xp2 = restored.predict(y_test)
+    np.testing.assert_allclose(zp, zp2, atol=1e-6)
+    np.testing.assert_allclose(yp, yp2, atol=1e-6)
+    np.testing.assert_allclose(xp, xp2, atol=1e-6)
+
+
+def test_bidirectional_joint_readout_modalities_causal_and_legacy_sepc():
+    from DPAD import DPADModel
+
+    rng = np.random.default_rng(23)
+    y = rng.normal(size=(128, 3)).astype(np.float32)
+    z_cat = rng.integers(0, 3, size=(128, 1))
+
+    # Categorical ZType='cat' with joint bidirectional readout
+    args_cat = DPADModel.prepare_args("DPAD_Cz1HL8U_xSmth")
+    m_cat = DPADModel(block_samples=16, batch_size=4)
+    m_cat.fit(
+        y.T, z_cat.T, nx=2, n1=1, epochs=2, ZType="cat",
+        verbose=False, enable_forward_pred=False, **args_cat,
+    )
+    zp_cat, yp_cat, _ = m_cat.predict(y[:35])
+    assert zp_cat.shape == (35, 1, 3) and yp_cat.shape == (35, 3)
+    np.testing.assert_allclose(zp_cat.sum(axis=-1), 1.0, atol=1e-5)
+
+    # Legacy xSmthSepC restores per-direction C_fw / C_bw inside RNN cells
+    args_sep = DPADModel.prepare_args("DPAD_Cz1HL8U_xSmth_xSmthSepC")
+    assert args_sep["bidir_joint_readout"] is False
+    m_sep = DPADModel(block_samples=16, batch_size=4)
+    m_sep.fit(
+        y.T, y[:, :1].T, nx=2, n1=1, epochs=1,
+        verbose=False, enable_forward_pred=False, **args_sep,
+    )
+    assert m_sep.model1.bidir_joint_readout is False
+    assert m_sep.model1.C_bidir is None
+    assert m_sep.model1.get_cells()["fw"].C is not None
+    assert m_sep.model1.get_cells()["bw"].C is not None
+
+    # Causal model is completely unaffected (bidir_joint_readout=False, C_bidir=None)
+    args_causal = DPADModel.prepare_args("DPAD_Cz1HL8U")
+    m_causal = DPADModel(block_samples=16, batch_size=4)
+    m_causal.fit(
+        y.T, y[:, :1].T, nx=2, n1=1, epochs=1,
+        verbose=False, enable_forward_pred=False, **args_causal,
+    )
+    assert m_causal.model1.bidirectional is False
+    assert m_causal.model1.bidir_joint_readout is False
+    assert m_causal.model1.C_bidir is None
+    assert m_causal.model1.rnn.cell.C is not None
+
+    # Feedthrough (has_Dyz=True, nft > 0) with joint bidirectional readout
+    args_dyz = DPADModel.prepare_args("DPAD_Cz1HL8U_xSmth_Dyz")
+    m_dyz = DPADModel(block_samples=16, batch_size=4)
+    m_dyz.fit(
+        y.T, y[:, :1].T, nx=2, n1=1, epochs=1,
+        verbose=False, enable_forward_pred=False, **args_dyz,
+    )
+    assert m_dyz.model1.C_bidir.n_in == 2 * 1 + 3
+    zp_dyz, _, _ = m_dyz.predict(y[:35])
+    assert zp_dyz.shape == (35, 1) and np.isfinite(zp_dyz).all()

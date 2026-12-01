@@ -14,7 +14,7 @@ See the [root README](../README.md) for DPAD overview, publications, installatio
 
 ## Differences from the TensorFlow backend
 
-- **Bidirectional readout coupling:** When `bidirectional=True`, `dpad_torch` shares a single input mapping $K(y_t)$, initializes the backward RNN from the final forward state, and trains the joint readout $C([x_t^{\mathrm{fw}};\, x_t^{\mathrm{bw}}])$ end-to-end alongside the forward and backward recurrent transitions.
+- **Bidirectional readout coupling:** Both backends now initialize the backward RNN from the final forward state (`bw_init_from_fw=True`), share a single input mapping $K(y_t)$, and train a single joint readout $C([x_t^{\mathrm{fw}};\, x_t^{\mathrm{bw}}])$ end-to-end alongside the forward and backward recurrent transitions by default when `bidirectional=True` (`xSmth`). TensorFlow additionally retains `xSmthZeroBW` / `xSmthSepC` for legacy smoothing behavior.
 - **Block resets on continuous series:** On a single continuous training sequence, PyTorch segments training into contiguous `block_samples`-length blocks with state reset per block; TensorFlow supports stateful carry-over on causal continuous series (and uses stateless `bw_init_from_fw=True` blocks by default when `xSmth` is enabled). See [data/README.md](data/README.md) for public simulation provenance and split details.
 
 ## Downstream forecasting & validation-selected ensembles

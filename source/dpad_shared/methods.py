@@ -245,6 +245,7 @@ def prepare_args(methodCode):
     LSTM_cell = "LSTM" in methodCode
     bidirectional = "xSmth" in methodCode or "bidir" in methodCode
     bw_init_from_fw = "xSmthZeroBW" not in methodCode
+    bidir_joint_readout = "xSmthSepC" not in methodCode
     allow_nonzero_Cz2 = "Cz20" not in methodCode
     has_Dyz = "Dyz" in methodCode
     skip_Cy = "skipCy" in methodCode
@@ -271,6 +272,7 @@ def prepare_args(methodCode):
         "LSTM_cell": LSTM_cell,
         "bidirectional": bidirectional,
         "bw_init_from_fw": bw_init_from_fw,
+        "bidir_joint_readout": bidir_joint_readout,
         "allow_nonzero_Cz2": allow_nonzero_Cz2,
         "has_Dyz": has_Dyz,
         "skip_Cy": skip_Cy,
