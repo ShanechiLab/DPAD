@@ -2466,10 +2466,48 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
                 self.rnn.reset_states(
                     states=initial_state
                 )  # Set the initial RNN state to zero
-            rnn_outs = self.model.predict(
-                predictor_input, batch_size=self.batch_size, verbose=verbose
-            )  # xHat_{1|0} to xHat_{Ndat|Ndat-1} and yHat_{1|0} to yHat_{Ndat|Ndat-1}
-            set_global_tf_eagerly_flag(eagerly_flag_backup)
+            try:
+                if (
+                    self.bidirectional
+                    and not self.rnn.stateful
+                    and getattr(self, "allow_stateless_padding", False)
+                    and Ndat % self.block_samples != 0
+                ):
+                    # Keep the fixed batch shapes, but do not advance either
+                    # recurrence on padding. In particular, the backward pass
+                    # must start from the last *valid* forward state.
+                    tail_start = (num_batch - 1) * self.batch_size
+                    valid_lengths = np.maximum(
+                        Ndat - np.arange(tail_start, tail_start + self.batch_size)
+                        * self.block_samples,
+                        0,
+                    )
+                    mask = (tf.sequence_mask(valid_lengths, self.block_samples),) + (
+                        None,
+                    ) * (len(predictor_input) - 1)
+                    tail_inputs = tuple(
+                        tf.convert_to_tensor(x[tail_start:]) for x in predictor_input
+                    )
+                    rnn_outs = [
+                        np.asarray(x)
+                        for x in self.model(tail_inputs, training=False, mask=mask)
+                    ]
+                    if tail_start > 0:
+                        full_outs = self.model.predict(
+                            tuple(x[:tail_start] for x in predictor_input),
+                            batch_size=self.batch_size,
+                            verbose=verbose,
+                        )
+                        rnn_outs = [
+                            np.concatenate((full, tail), axis=0)
+                            for full, tail in zip(full_outs, rnn_outs)
+                        ]
+                else:
+                    rnn_outs = self.model.predict(
+                        predictor_input, batch_size=self.batch_size, verbose=verbose
+                    )
+            finally:
+                set_global_tf_eagerly_flag(eagerly_flag_backup)
             steps_ahead = self.steps_ahead if self.steps_ahead is not None else [1]
             y_hat_steps = rnn_outs[: len(steps_ahead)]
             x_hat_steps = rnn_outs[
