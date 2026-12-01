@@ -347,6 +347,11 @@ class DPADModel(PredictorModel):
             model1_orig_step_inds,
         )
 
+    @staticmethod
+    def _canonical_signal_type(signal_type):
+        """Resolve observation-type aliases to their internal names."""
+        return "count_process" if signal_type == "poisson" else signal_type
+
     def prep_observation_for_training(self, Y, YType):
         """Prepares the output distribution depending of signal type, a version of the output loss function,
         and appropriated shaped ground truth signal for logging
@@ -358,6 +363,7 @@ class DPADModel(PredictorModel):
         Returns:
             [type]: [description]
         """
+        YType = self._canonical_signal_type(YType)
         if Y is not None:
             isOkY = getIsOk(Y, self.missing_marker)
         else:
@@ -596,6 +602,9 @@ class DPADModel(PredictorModel):
         Y_forward_validation=None,  # Optional future neural validation targets for trial-based downstream forecasting
         Z_forward_validation=None,  # Optional future behavioral validation targets for trial-based downstream forecasting
     ):
+        YType = self._canonical_signal_type(YType)
+        ZType = self._canonical_signal_type(ZType)
+        UType = self._canonical_signal_type(UType)
         if stage1_loss3_forward:
             from dpad_shared.forecast import fit_base_and_forward
             return fit_base_and_forward(self, locals())
@@ -3379,6 +3388,8 @@ class DPADModel(PredictorModel):
         Returns:
             E (matrix): Similarity tranform matrix used to make LSSM have block diagonal A_KC.
         """
+        YType = self._canonical_signal_type(YType)
+        ZType = self._canonical_signal_type(ZType)
         if A1_args is None:
             A1_args = A_args
         if A2_args is None:
