@@ -5,7 +5,13 @@ Omid G. Sani, Mohammad Hosseini, and Maryam M. Shanechi
 Shanechi Lab, University of Southern California
 """
 
+import pytest
+
 from dpad_shared.methods import prepare_args
+from dpad_shared.observations import (
+    canonical_observation_type,
+    canonical_tf_signal_type,
+)
 from dpad_shared.parse_tools import parseMethodCodeArgOptimizer
 
 
@@ -35,3 +41,23 @@ def test_stage_specific_and_unified_architecture_tokens():
     unified = prepare_args("DPAD_uAKCzCy3HL8U")
     for component in ("A", "K", "Cy", "Cz"):
         assert unified[component + "_args"]["units"] == [8] * 3
+
+
+def test_shared_observation_type_aliases():
+    for alias in (None, "cont", "continuous", "gaussian"):
+        assert canonical_observation_type(alias) == "gaussian"
+    for alias in ("count_process", "poisson"):
+        assert canonical_observation_type(alias) == "poisson"
+    for bad in ("cat", "categorical", "bernoulli"):
+        with pytest.raises(ValueError, match="Observation type"):
+            canonical_observation_type(bad)
+
+    assert canonical_tf_signal_type(None) is None
+    for alias in ("cont", "continuous", "gaussian"):
+        assert canonical_tf_signal_type(alias) == "cont"
+    for alias in ("count_process", "poisson"):
+        assert canonical_tf_signal_type(alias) == "count_process"
+    for alias in ("cat", "categorical"):
+        assert canonical_tf_signal_type(alias) == "cat"
+    with pytest.raises(ValueError, match="Unsupported observation/signal type"):
+        canonical_tf_signal_type("bernoulli")

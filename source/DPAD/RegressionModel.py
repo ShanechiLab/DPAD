@@ -553,6 +553,10 @@ class DRModel(PredictorModel):
     def parse_method_code(
         methodCode, YType=None, ZType=None, Z=None, missing_marker=None
     ):
+        from dpad_shared.observations import canonical_tf_signal_type
+
+        YType = canonical_tf_signal_type(YType)
+        ZType = canonical_tf_signal_type(ZType)
         Dz_args = {}
         Dy_args = {}
         if "HL" in methodCode:
@@ -640,6 +644,11 @@ class DRModel(PredictorModel):
         isOkY = getIsOk(Y, missing_marker)
         isOkZ = getIsOk(Z, missing_marker)
         isOkU = getIsOk(U, missing_marker)
+
+        from dpad_shared.observations import canonical_tf_signal_type
+
+        YType = canonical_tf_signal_type(YType)
+        ZType = canonical_tf_signal_type(ZType)
 
         if YType is None:  # Auto detect signal types
             YType = autoDetectSignalType(Y)

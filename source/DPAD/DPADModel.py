@@ -251,17 +251,25 @@ class DPADModel(PredictorModel):
 
     def add_default_param_args(
         self,
-        A1_args={},
-        K1_args={},
-        Cy1_args={},
-        Cz1_args={},
-        A2_args={},
-        K2_args={},
-        Cy2_args={},
-        Cz2_args={},
+        A1_args=None,
+        K1_args=None,
+        Cy1_args=None,
+        Cz1_args=None,
+        A2_args=None,
+        K2_args=None,
+        Cy2_args=None,
+        Cz2_args=None,
         yDist=None,
         zDist=None,
     ):
+        A1_args = copy.deepcopy(A1_args or {})
+        K1_args = copy.deepcopy(K1_args or {})
+        Cy1_args = copy.deepcopy(Cy1_args or {})
+        Cz1_args = copy.deepcopy(Cz1_args or {})
+        A2_args = copy.deepcopy(A2_args or {})
+        K2_args = copy.deepcopy(K2_args or {})
+        Cy2_args = copy.deepcopy(Cy2_args or {})
+        Cz2_args = copy.deepcopy(Cz2_args or {})
         LinArgs = {
             "units": [],
             "use_bias": False,
@@ -350,7 +358,9 @@ class DPADModel(PredictorModel):
     @staticmethod
     def _canonical_signal_type(signal_type):
         """Resolve observation-type aliases to their internal names."""
-        return "count_process" if signal_type == "poisson" else signal_type
+        from dpad_shared.observations import canonical_tf_signal_type
+
+        return canonical_tf_signal_type(signal_type)
 
     def prep_observation_for_training(self, Y, YType):
         """Prepares the output distribution depending of signal type, a version of the output loss function,

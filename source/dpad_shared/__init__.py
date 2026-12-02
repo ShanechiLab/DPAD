@@ -9,6 +9,11 @@ Framework-independent utilities for DPAD.
 from .forecast import forecast_windows, parse_downstream_method
 from .ensemble import ForecastEnsemble, bits_per_spike
 from .gaussian_smoother import GaussianSmoother
+from .observations import (
+    OBSERVATION_TYPE_ALIASES,
+    canonical_observation_type,
+    canonical_tf_signal_type,
+)
 
 __all__ = [
     "forecast_windows",
@@ -16,4 +21,7 @@ __all__ = [
     "ForecastEnsemble",
     "bits_per_spike",
     "GaussianSmoother",
+    "OBSERVATION_TYPE_ALIASES",
+    "canonical_observation_type",
+    "canonical_tf_signal_type",
 ]

@@ -71,14 +71,7 @@ def set_seed(seed):
     torch.manual_seed(seed)
 
 
-def observation_type(value):
-    aliases = {"cont": "gaussian", "continuous": "gaussian", "count_process": "poisson"}
-    value = aliases.get(value, value)
-    if value not in ("gaussian", "poisson"):
-        raise ValueError(
-            "Observation type must be gaussian/cont or poisson/count_process"
-        )
-    return value
+from dpad_shared.observations import canonical_observation_type as observation_type
 
 
 def dense(args, n_in, n_out, *, bias, observation=None):

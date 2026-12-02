@@ -35,13 +35,11 @@ def _trials(values, time_first=True, name="data"):
     return np.stack(arrays)
 
 
+from dpad_shared.observations import canonical_observation_type
+
+
 def _kind(value):
-    value = {None: "gaussian", "cont": "gaussian", "count_process": "poisson"}.get(
-        value, value
-    )
-    if value not in ("gaussian", "poisson"):
-        raise ValueError("Forecast observations must be Gaussian or Poisson")
-    return value
+    return canonical_observation_type(value)
 
 
 def base_signature(base):

@@ -269,3 +269,99 @@ def test_gaussian_downstream_within_trial():
     predicted = forecast.predict(data["test_y"])
     assert np.isfinite(predicted["z"]).all()
     assert predicted["z"].shape == data["test_z_forward"].shape
+
+
+@pytest.mark.parametrize("observation", ["gaussian", "poisson"])
+def test_pytorch_bidirectional_separate_readouts(observation, tmp_path):
+    from dpad_torch._core.dpad import _BidirectionalReadout
+
+    sample = make_demo_data(observation=observation, observed_bins=12, future_bins=2)
+    sample = {k: v[:6] for k, v in sample.items()}
+    args = DPADModel.prepare_args("DPAD_xSmth_xSmthSepC")
+    assert args["bidirectional"] is True and args["bidir_joint_readout"] is False
+
+    model = DPADModel(seed=5).fit(
+        sample["train_y"],
+        sample["train_z"],
+        nx=4,
+        n1=2,
+        epochs=2,
+        batch_size=3,
+        time_first=True,
+        YType=observation,
+        ZType=observation,
+        Y_validation=sample["val_y"],
+        Z_validation=sample["val_z"],
+        **args,
+    )
+    assert model.bidir_joint_readout is False
+    assert isinstance(model.core.stage_1.C, _BidirectionalReadout)
+    assert isinstance(model.core.stage_2.C, _BidirectionalReadout)
+    assert model.core.stage_1.C.multiply is (observation == "poisson")
+
+    preds = model.predict(sample["test_y"])
+    assert all(np.isfinite(p).all() for p in preds)
+    if observation == "poisson":
+        assert np.all(preds[0] > 0) and np.all(preds[1] > 0)
+
+    ckpt = model.save(tmp_path / f"sep_{observation}.pt")
+    restored = DPADModel.load(ckpt)
+    assert restored.bidir_joint_readout is False
+    for a, b in zip(preds, restored.predict(sample["test_y"])):
+        np.testing.assert_array_equal(a, b)
+
+    forecast = DownstreamForecaster(model, horizons=(1, 2)).fit(
+        sample["train_y"],
+        sample["train_z"],
+        sample["train_y_forward"],
+        sample["train_z_forward"],
+        epochs=1,
+        batch_size=3,
+    )
+    fpred = forecast.predict(sample["test_y"])
+    assert np.isfinite(fpred["y"]).all() and np.isfinite(fpred["z"]).all()
+
+
+def test_pytorch_normalize_poisson_inputs_and_observation_aliases(data, tmp_path):
+    model = DPADModel(seed=9).fit(
+        data["train_y"],
+        data["train_z"],
+        nx=4,
+        n1=2,
+        epochs=2,
+        batch_size=3,
+        time_first=True,
+        bidirectional=True,
+        YType="count_process",
+        ZType="poisson",
+        zscore_inputs=True,
+        zscore_per_dim=True,
+        normalize_poisson_inputs=True,
+        Y_validation=data["val_y"],
+        Z_validation=data["val_z"],
+    )
+    assert model.config_["normalize_poisson_inputs"] is True
+    assert model.config_["y_target_normalized"] is False
+    assert not np.allclose(model.normalization_["y_mean"], 0.0)
+    assert not np.allclose(model.normalization_["y_scale"], 1.0)
+    z, y, _ = model.predict(data["test_y"])
+    assert np.all(z > 0) and np.all(y > 0)
+
+    restored = DPADModel.load(model.save(tmp_path / "norm_pois.pt"))
+    for a, b in zip((z, y), restored.predict(data["test_y"])[:2]):
+        np.testing.assert_array_equal(a, b)
+
+    # Also accept None and 'continuous' / 'cont' aliases in PyTorch
+    gauss = make_demo_data(observation="gaussian", observed_bins=10, future_bins=2)
+    m_alias = DPADModel(seed=3).fit(
+        gauss["train_y"][:4],
+        gauss["train_z"][:4],
+        nx=2,
+        n1=1,
+        epochs=1,
+        time_first=True,
+        YType=None,
+        ZType="continuous",
+    )
+    assert m_alias.config_["YType"] == "gaussian"
+    assert m_alias.config_["ZType"] == "gaussian"
