@@ -12,7 +12,7 @@ from .parse_tools import parseMethodCodeArgOptimizer, parseMethodCodeArgStepsAhe
 
 
 def prepare_args(methodCode):
-    """Parses a method code and preprares the arguments for the DPADModel constructor.
+    """Parses a method code and prepares the arguments for the DPADModel constructor.
 
     Args:
         methodCode (string): DPAD method code string. For example can be "DPAD_uAKCzCy2HL128U"
