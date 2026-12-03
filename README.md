@@ -12,6 +12,7 @@
 - [Tests](#tests)
 - [Change Log](#change-log)
 - [License](#license)
+- [Star History](#star-history)
 
 # DPAD: Dissociative and prioritized analysis of dynamics
 
@@ -145,3 +146,6 @@ Copyright (c) 2024 University of Southern California.
 See full notice in [LICENSE.md](https://github.com/ShanechiLab/DPAD/blob/main/LICENSE.md). 
 Omid G. Sani and Maryam M. Shanechi  
 Shanechi Lab, University of Southern California
+
+# Star History
+[![Star History Chart](https://api.star-history.com/svg?repos=ShanechiLab/DPAD&type=Date)](https://star-history.com/#ShanechiLab/DPAD&Date)
