@@ -1,0 +1,13 @@
+{
+  "nx": 16,
+  "n1": 16,
+  "LSTM_cell": true,
+  "bidirectional": false,
+  "Cz_args": {"units": [64], "activation": "relu"},
+  "YType": "poisson",
+  "ZType": "poisson",
+  "epochs": 100,
+  "batch_size": 64,
+  "optimizer_name": "AdamW",
+  "optimizer_args": {"lr": 0.001, "weight_decay": 0.000001}
+}

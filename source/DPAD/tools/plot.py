@@ -247,7 +247,7 @@ def plotPredictionScatter(
         ax = fig.add_subplot(rows, columns, 1 + thisXInd)
         prepAxesStyle(ax)
 
-        defaultCols = plt.cm.get_cmap("tab10")(
+        defaultCols = plt.get_cmap("tab10")(
             np.linspace(0, 1, np.max((thisY.shape[0], 10)))
         )[: thisY.shape[0]]
         defaultCols = [
@@ -323,7 +323,7 @@ def plotPredictionScatter(
                         )
                     else:
                         if highlight_colormap is not None:
-                            cols = cm.get_cmap(plt.get_cmap(highlight_colormap))(
+                            cols = plt.get_cmap(highlight_colormap)(
                                 np.linspace(0, 1, len(highlight_inds))
                             )
                         for hi in highlight_inds:

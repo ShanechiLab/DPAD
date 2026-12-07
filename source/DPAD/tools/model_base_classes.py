@@ -1,4 +1,4 @@
-""" 
+"""
 Copyright (c) 2024 University of Southern California
 See full notice in LICENSE.md
 Omid G. Sani and Maryam M. Shanechi
@@ -55,8 +55,25 @@ class Reconstructable:
     def reconstruct(self, reconstruction_info):
         cls = type(self)  # Get the child class: either RNNModel or RegressionModel
         newInstance = cls(**reconstruction_info.constructor_kwargs)
-        newInstance.model.set_weights(reconstruction_info.weights)
+        weights = self._without_legacy_counters(
+            reconstruction_info.weights, newInstance.model.get_weights()
+        )
+        newInstance.model.set_weights(weights)
         return newInstance
+
+    @staticmethod
+    def _without_legacy_counters(weights, expected):
+        """Remove legacy scalar Keras counters only when all parameter shapes match."""
+        if len(weights) != len(expected):
+            parameters = [value for value in weights if np.ndim(value) != 0]
+            if len(parameters) == len(expected) and all(
+                a.shape == b.shape for a, b in zip(parameters, expected)
+            ):
+                logger.warning(
+                    "Ignoring legacy Keras counters while restoring model parameters"
+                )
+                return parameters
+        return weights
 
     def save_to_file(self, file_path):
         """Calls the Keras save method to save the model to a file.
@@ -88,7 +105,7 @@ class EarlyStoppingWithMinEpochs(tf.keras.callbacks.EarlyStopping):
 
     def on_epoch_end(self, epoch, logs=None):
         current = self.get_monitor_value(logs)
-        if current is None or epoch <= self.start_from_epoch:
+        if current is None or epoch < self.start_from_epoch:
             # If no monitor value exists or still in initial warm-up stage.
             return
         if self.restore_best_weights and self.best_weights is None:
@@ -116,6 +133,11 @@ class EarlyStoppingWithMinEpochs(tf.keras.callbacks.EarlyStopping):
                     f"{self.best_epoch + 1} (stopped at {self.stopped_epoch} epochs)."
                 )
                 self.model.set_weights(self.best_weights)
+
+    def on_train_end(self, logs=None):
+        if self.restore_best_weights and self.best_weights is not None:
+            self.model.set_weights(self.best_weights)
+        super().on_train_end(logs)
 
 
 # https://www.tensorflow.org/tensorboard/image_summaries

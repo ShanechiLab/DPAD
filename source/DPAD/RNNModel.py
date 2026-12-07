@@ -179,6 +179,8 @@ class NLRegRNNCell(tf.keras.layers.Layer):
         enable_forward_pred=False,  # If True, will create a separate set of parameters (Afs, Kfw, Cfw) as needed for forward pred
         multi_step_with_A_KC=False,  # If False, will use a separate Afw(x) recursion for forward prediction, otherwise will use the regular A(x)
         use_feedthrough_in_fw=False,  # If True, will pass feedthrough even for multi-step fw prediction
+        skip_C=False,
+        shared_K_cell=None,
         name="RNN_",
         missing_marker=None,
         **kwargs,
@@ -196,6 +198,8 @@ class NLRegRNNCell(tf.keras.layers.Layer):
         self.learn_initial_state = learn_initial_state
         self.steps_ahead = steps_ahead
         self.enable_forward_pred = enable_forward_pred
+        self.skip_C = bool(skip_C)
+        self.shared_K_cell = shared_K_cell
         if (
             isinstance(self.steps_ahead, (list, tuple))
             and np.any(np.array(self.steps_ahead) != 1)
@@ -210,7 +214,7 @@ class NLRegRNNCell(tf.keras.layers.Layer):
         self.use_feedthrough_in_fw = use_feedthrough_in_fw
         if (
             self.steps_ahead is not None
-            and (len(self.steps_ahead) != 1 or self.steps_ahead[0] != 1)
+            and any(step > 1 for step in self.steps_ahead)
             and not self.enable_forward_pred
             and not self.multi_step_with_A_KC
         ):
@@ -279,6 +283,7 @@ class NLRegRNNCell(tf.keras.layers.Layer):
             "enable_forward_pred",
             "multi_step_with_A_KC",
             "use_feedthrough_in_fw",
+            "skip_C",
             "missing_marker",
         ]
         for fName in initArgNames:
@@ -293,13 +298,24 @@ class NLRegRNNCell(tf.keras.layers.Layer):
         n_in_A = self.units if not self.unifiedAK else self.units + ny_in
         self.A = RegressionModel(n_in=n_in_A, n_out=self.units, **self.ASettings)
         if not self.unifiedAK:
-            self.K = RegressionModel(n_in=ny_in, n_out=self.units, **self.KSettings)
+            if (
+                getattr(self, "shared_K_cell", None) is not None
+                and hasattr(self.shared_K_cell, "K")
+            ):
+                self.K = self.shared_K_cell.K
+            else:
+                self.K = RegressionModel(
+                    n_in=ny_in, n_out=self.units, **self.KSettings
+                )
 
-        if self.nft > 0:
-            C_in_dim = self.units + self.nft  # Also has feedthrough term
+        if self.skip_C:
+            self.C = None
         else:
-            C_in_dim = self.units
-        self.C = RegressionModel(n_in=C_in_dim, n_out=self.ny_out, **self.CSettings)
+            if self.nft > 0:
+                C_in_dim = self.units + self.nft  # Also has feedthrough term
+            else:
+                C_in_dim = self.units
+            self.C = RegressionModel(n_in=C_in_dim, n_out=self.ny_out, **self.CSettings)
         if self.enable_forward_pred:
             n_in_Afw = (
                 self.units
@@ -313,7 +329,7 @@ class NLRegRNNCell(tf.keras.layers.Layer):
                 self.Kfw = RegressionModel(
                     n_in=self.n1_in, n_out=self.units, **self.KfwSettings
                 )  # K for inputs with missing data (only the first n1 dims available)
-            if self.nft > 0:
+            if self.nft > 0 and not self.skip_C:
                 self.Cfw = RegressionModel(
                     n_in=self.units, n_out=self.ny_out, **self.CfwSettings
                 )  # C for readouts without feedthrough
@@ -331,7 +347,8 @@ class NLRegRNNCell(tf.keras.layers.Layer):
             self.A.trainable = base
             if hasattr(self, "K"):
                 self.K.trainable = base
-            self.C.trainable = base
+            if self.C is not None:
+                self.C.trainable = base
         if fw is not None:
             self.Afw.trainable = fw
             if hasattr(self, "Kfw"):
@@ -345,15 +362,21 @@ class NLRegRNNCell(tf.keras.layers.Layer):
         if isinstance(weights, (list, tuple)):
             self.A.set_weights(make_list(weights[0]))
             self.K.set_weights(make_list(weights[1]))
-            self.C.set_weights(make_list(weights[2]))
+            if self.C is not None:
+                self.C.set_weights(make_list(weights[2]))
             if len(weights) > 3:
                 self.initial_state.assign(weights[3])
         else:
             self.A.set_weights(make_list(weights["A"]))
-            self.C.set_weights(make_list(weights["C"]))
+            if self.C is not None and "C" in weights:
+                self.C.set_weights(make_list(weights["C"]))
             if "initial_state" in weights:
                 self.initial_state.assign(weights["initial_state"])
-            if "K" in weights and (not skip_missing or hasattr(self, "K")):
+            if (
+                "K" in weights
+                and getattr(self, "shared_K_cell", None) is None
+                and (not skip_missing or hasattr(self, "K"))
+            ):
                 self.K.set_weights(make_list(weights["K"]))
             if "Afw" in weights and (not skip_missing or hasattr(self, "Afw")):
                 self.Afw.set_weights(make_list(weights["Afw"]))
@@ -365,10 +388,11 @@ class NLRegRNNCell(tf.keras.layers.Layer):
     def get_cell_weights(self):
         weights = {
             "A": self.A.get_weights(),
-            "C": self.C.get_weights(),
             "initial_state": self.initial_state.numpy(),
         }
-        if hasattr(self, "K"):
+        if self.C is not None:
+            weights["C"] = self.C.get_weights()
+        if hasattr(self, "K") and getattr(self, "shared_K_cell", None) is None:
             weights["K"] = self.K.get_weights()
         if hasattr(self, "Afw"):
             weights["Afw"] = self.Afw.get_weights()
@@ -404,7 +428,7 @@ class NLRegRNNCell(tf.keras.layers.Layer):
             )
         else:
             n1_in_at_t_steps = None
-        if self.C.has_prior_pred:
+        if self.C is not None and self.C.has_prior_pred:
             input_at_t_prior_pred_steps = tf.identity(input_at_t[-1], name="Prior_k")
         else:
             input_at_t_prior_pred_steps = None
@@ -554,6 +578,8 @@ class NLRegRNNCell(tf.keras.layers.Layer):
     def get_pred_from_states_and_feedthrough(
         self, states_at_t_plus_1_forC, ft_at_t_plus_1, input_at_t_prior_pred
     ):
+        if self.C is None:
+            return tf.zeros_like(states_at_t_plus_1_forC[:, :1])
         C_mapping = self.C
         if self.nft > 0 and ft_at_t_plus_1 is not None:
             C_in_at_t_plus_1 = tf.keras.layers.concatenate(
@@ -631,7 +657,8 @@ class NLRegRNNCell(tf.keras.layers.Layer):
                         else:
                             ft_at_t_plus_1_this_step = None
                         if (
-                            self.C.has_prior_pred
+                            self.C is not None
+                            and self.C.has_prior_pred
                             and input_at_t_prior_pred_steps is not None
                         ):
                             this_step_ind = [
@@ -715,6 +742,8 @@ class NLRegLSTMCell(NLRegRNNCell):
         enable_forward_pred=False,  # If True, will create a separate set of parameters (Afs, Kfw, Cfw) as needed for forward pred
         multi_step_with_A_KC=False,  # If False, will use a separate Afw(x) recursion for forward prediction, otherwise will use the regular A(x)
         use_feedthrough_in_fw=False,  # If True, will pass feedthrough even for multi-step fw prediction
+        skip_C=False,
+        shared_K_cell=None,
         name="LSTM_",
         missing_marker=None,
         **kwargs,
@@ -733,6 +762,8 @@ class NLRegLSTMCell(NLRegRNNCell):
         self.learn_initial_state = learn_initial_state
         self.steps_ahead = steps_ahead
         self.enable_forward_pred = enable_forward_pred
+        self.skip_C = bool(skip_C)
+        self.shared_K_cell = shared_K_cell
         if (
             isinstance(self.steps_ahead, (list, tuple))
             and np.any(np.array(self.steps_ahead) != 1)
@@ -747,7 +778,7 @@ class NLRegLSTMCell(NLRegRNNCell):
         self.use_feedthrough_in_fw = use_feedthrough_in_fw
         if (
             self.steps_ahead is not None
-            and (len(self.steps_ahead) != 1 or self.steps_ahead[0] != 1)
+            and any(step > 1 for step in self.steps_ahead)
             and not self.enable_forward_pred
             and not self.multi_step_with_A_KC
         ):
@@ -841,6 +872,7 @@ class NLRegLSTMCell(NLRegRNNCell):
             "enable_forward_pred",
             "multi_step_with_A_KC",
             "use_feedthrough_in_fw",
+            "skip_C",
             "missing_marker",
         ]
         for fName in initArgNames:
@@ -855,13 +887,24 @@ class NLRegLSTMCell(NLRegRNNCell):
         # n_in_A = self.units if not self.unifiedAK else self.units+ny_in  # LSTMCell will deduce input dimension automatically
         self.LSTMCell = tf.keras.layers.LSTMCell(units=self.units, **self.LSTMSettings)
         if not self.unifiedAK:
-            self.K = RegressionModel(n_in=ny_in, n_out=self.units, **self.KSettings)
+            if (
+                getattr(self, "shared_K_cell", None) is not None
+                and hasattr(self.shared_K_cell, "K")
+            ):
+                self.K = self.shared_K_cell.K
+            else:
+                self.K = RegressionModel(
+                    n_in=ny_in, n_out=self.units, **self.KSettings
+                )
 
-        if self.nft > 0:
-            C_in_dim = self.units + self.nft  # Also has feedthrough term
+        if self.skip_C:
+            self.C = None
         else:
-            C_in_dim = self.units
-        self.C = RegressionModel(n_in=C_in_dim, n_out=self.ny_out, **self.CSettings)
+            if self.nft > 0:
+                C_in_dim = self.units + self.nft  # Also has feedthrough term
+            else:
+                C_in_dim = self.units
+            self.C = RegressionModel(n_in=C_in_dim, n_out=self.ny_out, **self.CSettings)
         if self.enable_forward_pred:
             # n_in_Afw = self.units  # LSTMCell will deduce input dimension automatically
             self.LSTMCellfw = tf.keras.layers.LSTMCell(
@@ -871,7 +914,7 @@ class NLRegLSTMCell(NLRegRNNCell):
                 self.Kfw = RegressionModel(
                     n_in=self.n1_in, n_out=self.units, **self.KfwSettings
                 )  # K for inputs with missing data (only the first n1 dims available)
-            if self.nft > 0:
+            if self.nft > 0 and not self.skip_C:
                 self.Cfw = RegressionModel(
                     n_in=self.units, n_out=self.ny_out, **self.CfwSettings
                 )  # C for readouts without feedthrough
@@ -889,7 +932,8 @@ class NLRegLSTMCell(NLRegRNNCell):
             self.LSTMCell.trainable = base
             if hasattr(self, "K"):
                 self.K.trainable = base
-            self.C.trainable = base
+            if self.C is not None:
+                self.C.trainable = base
         if fw is not None:
             self.LSTMCellfw.trainable = fw
             if hasattr(self, "Kfw"):
@@ -903,15 +947,21 @@ class NLRegLSTMCell(NLRegRNNCell):
         if isinstance(weights, (list, tuple)):
             self.LSTMCell.set_weights(make_list(weights[0]))
             self.K.set_weights(make_list(weights[1]))
-            self.C.set_weights(make_list(weights[2]))
+            if self.C is not None:
+                self.C.set_weights(make_list(weights[2]))
             if len(weights) > 3:
                 self.initial_state.assign(weights[3])
         else:
             self.LSTMCell.set_weights(make_list(weights["LSTMCell"]))
-            self.C.set_weights(make_list(weights["C"]))
+            if self.C is not None and "C" in weights:
+                self.C.set_weights(make_list(weights["C"]))
             if "initial_state" in weights:
                 self.initial_state.assign(weights["initial_state"])
-            if "K" in weights and (not skip_missing or hasattr(self, "K")):
+            if (
+                "K" in weights
+                and getattr(self, "shared_K_cell", None) is None
+                and (not skip_missing or hasattr(self, "K"))
+            ):
                 self.K.set_weights(make_list(weights["K"]))
             if "LSTMCellfw" in weights and (
                 not skip_missing or hasattr(self, "LSTMCellfw")
@@ -925,10 +975,11 @@ class NLRegLSTMCell(NLRegRNNCell):
     def get_cell_weights(self):
         weights = {
             "LSTMCell": self.LSTMCell.get_weights(),
-            "C": self.C.get_weights(),
             "initial_state": self.initial_state.numpy(),
         }
-        if hasattr(self, "K"):
+        if self.C is not None:
+            weights["C"] = self.C.get_weights()
+        if hasattr(self, "K") and getattr(self, "shared_K_cell", None) is None:
             weights["K"] = self.K.get_weights()
         if hasattr(self, "LSTMCellfw"):
             weights["LSTMCellfw"] = self.LSTMCellfw.get_weights()
@@ -1027,6 +1078,12 @@ class NLRegLSTMCell(NLRegRNNCell):
 
 
 class Bidirectional(tf.keras.layers.Bidirectional):
+    def __init__(self, layer, bw_init_from_fw=False, **kwargs):
+        self.bw_init_from_fw = bw_init_from_fw
+        super().__init__(layer, **kwargs)
+        if self.bw_init_from_fw:
+            self.return_state = False
+
     def call(
         self,
         inputs,
@@ -1083,12 +1140,26 @@ class Bidirectional(tf.keras.layers.Bidirectional):
             y = self.forward_layer(
                 forward_inputs, initial_state=forward_state, **kwargs
             )
-            y_rev = self.backward_layer(
-                backward_inputs, initial_state=backward_state, **kwargs
-            )
+            if self.bw_init_from_fw:
+                fw_final_state = y[-1]
+                y = y[:-1]
+                y_rev = self.backward_layer(
+                    backward_inputs, initial_state=fw_final_state, **kwargs
+                )[:-1]
+            else:
+                y_rev = self.backward_layer(
+                    backward_inputs, initial_state=backward_state, **kwargs
+                )
         else:
             y = self.forward_layer(inputs, **kwargs)
-            y_rev = self.backward_layer(inputs, **kwargs)
+            if self.bw_init_from_fw:
+                fw_final_state = y[-1]
+                y = y[:-1]
+                y_rev = self.backward_layer(
+                    inputs, initial_state=fw_final_state, **kwargs
+                )[:-1]
+            else:
+                y_rev = self.backward_layer(inputs, **kwargs)
 
         if self.return_state:
             states = y[1:] + y_rev[1:]
@@ -1137,6 +1208,38 @@ class Bidirectional(tf.keras.layers.Bidirectional):
         return output
 
 
+class _BidirJointReadout(tf.keras.layers.Layer):
+    """Applies a single joint RegressionModel C([x_fw; x_bw]) across sequence timesteps."""
+
+    def __init__(self, c_model, **kwargs):
+        super().__init__(**kwargs)
+        self.c_model = c_model
+
+    def call(self, inputs, training=None):
+        prior = None
+        if isinstance(inputs, (list, tuple)):
+            x_seq, prior = inputs
+        else:
+            x_seq = inputs
+        batch_sz = tf.shape(x_seq)[0]
+        seq_len = tf.shape(x_seq)[1]
+        x_flat = tf.reshape(x_seq, [-1, x_seq.shape[-1]])
+        if self.c_model.has_prior_pred and prior is not None:
+            prior_flat = tf.reshape(
+                prior, tf.concat([[-1], tf.shape(prior)[2:]], axis=0)
+            )
+            out_flat = self.c_model.apply_func(
+                [x_flat, prior_flat], name_scope="C_bidir_with_prior"
+            )
+        else:
+            out_flat = self.c_model.apply_func(x_flat, name_scope="C_bidir")
+        out_tail = out_flat.shape.as_list()[1:]
+        out = tf.reshape(out_flat, [batch_sz, seq_len] + out_tail)
+        if x_seq.shape[0] is not None or x_seq.shape[1] is not None:
+            out.set_shape([x_seq.shape[0], x_seq.shape[1]] + out_tail)
+        return out
+
+
 class RNNModel(ModelWithFitWithRetry, Reconstructable):
     """An RNN model that uses NLRegRNNCell to enable fine grained control over the nonlinearity of each element of the RNN."""
 
@@ -1163,6 +1266,13 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
         bidir_merge_mode: (
             str | None
         ) = None,  # How to combine the outputs of the two directions (default: None). If None, determine based on distribution
+        bw_init_from_fw: (
+            bool | None
+        ) = None,  # If true (default when bidirectional=True and initLSSM_backward is None), initialize backward pass from final forward state on stateless blocks
+        bidir_joint_readout: (
+            bool | None
+        ) = None,  # If true (default when bidirectional=True, initLSSM_backward is None, and not linear_cell), use shared K and a single joint readout C([x_fw; x_bw])
+        allow_stateless_padding: bool = False,
         initLSSM=None,  # An LSSM to initialize the RNN with
         initLSSM_backward=None,  # An LSSM to initialize the backward RNN with
         optimizer_name="Adam",  # Name or constructor of optimizer
@@ -1200,6 +1310,9 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
             "cell_args": cell_args,
             "bidirectional": bidirectional,
             "bidir_merge_mode": bidir_merge_mode,
+            "bw_init_from_fw": bw_init_from_fw,
+            "bidir_joint_readout": bidir_joint_readout,
+            "allow_stateless_padding": allow_stateless_padding,
             "initLSSM": initLSSM,
             "initLSSM_backward": initLSSM_backward,
             "optimizer_name": optimizer_name,
@@ -1268,13 +1381,31 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
         self.log_subdir = ""
         self.bidirectional = bidirectional
         self.bidir_merge_mode = bidir_merge_mode
+        if bw_init_from_fw is None:
+            bw_init_from_fw = bool(bidirectional and initLSSM_backward is None)
+        self.bw_init_from_fw = bool(bidirectional and bw_init_from_fw)
+        if bidir_joint_readout is None:
+            bidir_joint_readout = bool(
+                bidirectional and initLSSM_backward is None and not linear_cell
+            )
+        self.bidir_joint_readout = bool(
+            bidirectional and bidir_joint_readout and not linear_cell
+        )
         self.optimizer_name = optimizer_name
         self.optimizer_args = optimizer_args if optimizer_args is not None else {}
         self.lr_scheduler_name = lr_scheduler_name
         self.lr_scheduler_args = (
             lr_scheduler_args if lr_scheduler_args is not None else {}
         )
+        self.allow_stateless_padding = bool(allow_stateless_padding)
+        if self.bw_init_from_fw and stateful:
+            stateful = False
+            self.allow_stateless_padding = True
         self.stateful = stateful
+        self.constructor_kwargs["bw_init_from_fw"] = self.bw_init_from_fw
+        self.constructor_kwargs["bidir_joint_readout"] = self.bidir_joint_readout
+        self.constructor_kwargs["allow_stateless_padding"] = self.allow_stateless_padding
+        self.constructor_kwargs["stateful"] = self.stateful
         self.steps_ahead = steps_ahead
         self.steps_ahead_loss_weights = steps_ahead_loss_weights
         self.enable_forward_pred = enable_forward_pred
@@ -1313,6 +1444,9 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
             "cell_args",
             "bidirectional",
             "bidir_merge_mode",
+            "bw_init_from_fw",
+            "bidir_joint_readout",
+            "allow_stateless_padding",
             "initLSSM",
             "optimizer_name",
             "optimizer_args",
@@ -1359,6 +1493,7 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
                 enable_forward_pred=self.enable_forward_pred,
                 multi_step_with_A_KC=self.multi_step_with_A_KC,
                 use_feedthrough_in_fw=self.use_feedthrough_in_fw,
+                skip_C=self.bidir_joint_readout,
                 name=self.name,
                 **self.cell_args,
             )
@@ -1401,16 +1536,53 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
             )
             y_in += (prior_pred,)
         self.y_in = y_in
+        self.C_bidir = None
+        self.Cfw_bidir = None
         if not self.bidirectional:
             self.rnn = tf.keras.layers.RNN(
                 cell, return_sequences=True, stateful=self.stateful
             )
         else:
+            if self.bw_init_from_fw or self.bidir_joint_readout:
+                bw_cell_args = copy.copy(self.cell_args)
+                if self.bw_init_from_fw:
+                    bw_cell_args["learn_initial_state"] = False
+                if self.linear_cell:
+                    cell_bw = MinimalRNNCell(
+                        self.nx, ny_out=self.ny_out, **bw_cell_args
+                    )
+                else:
+                    NLRegRNNCellClass = (
+                        NLRegLSTMCell if self.LSTM_cell else NLRegRNNCell
+                    )
+                    cell_bw = NLRegRNNCellClass(
+                        self.nx,
+                        ny_out=self.ny_out,
+                        nft=self.nft,
+                        n1_in=self.n1_in,
+                        missing_marker=self.missing_marker,
+                        steps_ahead=self.steps_ahead,
+                        enable_forward_pred=self.enable_forward_pred,
+                        multi_step_with_A_KC=self.multi_step_with_A_KC,
+                        use_feedthrough_in_fw=self.use_feedthrough_in_fw,
+                        skip_C=self.bidir_joint_readout,
+                        name=self.name + "bw_",
+                        **bw_cell_args,
+                    )
+            else:
+                cell_bw = cell
             self.rnn_fw = tf.keras.layers.RNN(
-                cell, return_sequences=True, stateful=self.stateful
+                cell,
+                return_sequences=True,
+                return_state=self.bw_init_from_fw,
+                stateful=self.stateful,
             )
             self.rnn_bw = tf.keras.layers.RNN(
-                cell, return_sequences=True, stateful=self.stateful, go_backwards=True
+                cell_bw,
+                return_sequences=True,
+                return_state=self.bw_init_from_fw,
+                stateful=self.stateful,
+                go_backwards=True,
             )
             if self.bidir_merge_mode is None:
                 if self.out_dist != "poisson":
@@ -1421,8 +1593,71 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
                 self.rnn_fw,
                 backward_layer=self.rnn_bw,
                 merge_mode=self.bidir_merge_mode,
+                bw_init_from_fw=self.bw_init_from_fw,
             )
+            if self.bidir_joint_readout:
+                # Link after Bidirectional recreates forward_layer and backward_layer from config
+                self.rnn.backward_layer.cell.shared_K_cell = (
+                    self.rnn.forward_layer.cell
+                )
         self.rnn_outs = self.rnn(self.y_in)  # y_k+1|k is the output
+        if self.bidirectional and self.bidir_joint_readout:
+            c_settings = copy.deepcopy(self.cell_args.get("CSettings", {}))
+            for k_def, v_def in {
+                "name": f"{self.name}C_bidir_",
+                "units": (),
+                "use_bias": False,
+                "kernel_initializer": "uniform",
+                "activation": "linear",
+                "output_activation": "linear",
+            }.items():
+                c_settings.setdefault(k_def, v_def)
+            self.C_bidir = RegressionModel(
+                n_in=2 * self.nx + self.nft,
+                n_out=self.ny_out,
+                **c_settings,
+            )
+            joint_layer = _BidirJointReadout(self.C_bidir, name=f"{self.name}joint_C")
+            if self.enable_forward_pred and self.nft > 0:
+                cfw_settings = copy.deepcopy(c_settings)
+                cfw_settings["name"] = c_settings["name"].replace(
+                    "C_bidir_", "Cfw_bidir_"
+                )
+                self.Cfw_bidir = RegressionModel(
+                    n_in=2 * self.nx,
+                    n_out=self.ny_out,
+                    **cfw_settings,
+                )
+                joint_fw_layer = _BidirJointReadout(
+                    self.Cfw_bidir, name=f"{self.name}joint_Cfw"
+                )
+            else:
+                joint_fw_layer = None
+            min_step = 1 if 0 not in self.steps_ahead else 0
+            num_sa = len(self.steps_ahead)
+            for saInd, step_ahead in enumerate(self.steps_ahead):
+                x_step = self.rnn_outs[num_sa + saInd]
+                use_ft = self.nft > 0 and (
+                    step_ahead == min_step or self.use_feedthrough_in_fw
+                )
+                if use_ft:
+                    c_in = tf.keras.layers.Concatenate(axis=-1)([x_step, self.y_in[1]])
+                    layer_to_apply = joint_layer
+                else:
+                    c_in = x_step
+                    layer_to_apply = (
+                        joint_fw_layer
+                        if (self.nft > 0 and joint_fw_layer is not None)
+                        else joint_layer
+                    )
+                if self.C_bidir.has_prior_pred:
+                    prior_step = tf.keras.layers.Lambda(
+                        lambda p, idx=saInd: p[..., idx],
+                        name=f"{self.name}prior_step_{step_ahead}",
+                    )(self.y_in[-1])
+                    self.rnn_outs[saInd] = layer_to_apply([c_in, prior_step])
+                else:
+                    self.rnn_outs[saInd] = layer_to_apply(c_in)
         self.y_out = self.rnn_outs[0]
         if self.steps_ahead is None:
             self.x_hat = self.rnn_outs[1]
@@ -1771,7 +2006,7 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
                 # The rest of the arguments will be passed to keras model.fit
                 x=yInTrain,
                 y=yOutTrain,
-                shuffle=False,
+                shuffle=not self.stateful,
                 batch_size=self.batch_size,
                 epochs=epochs,
                 validation_data=validation_data,
@@ -1874,6 +2109,13 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
                     self.set_cell_weights(
                         weights[name], skip_missing=skip_missing, cell=cell
                     )
+                if getattr(self, "C_bidir", None) is not None and "C_bidir" in weights:
+                    self.C_bidir.set_weights(make_list(weights["C_bidir"]))
+                if (
+                    getattr(self, "Cfw_bidir", None) is not None
+                    and "Cfw_bidir" in weights
+                ):
+                    self.Cfw_bidir.set_weights(make_list(weights["Cfw_bidir"]))
                 return
         if isinstance(cell, NLRegRNNCell) or hasattr(cell, "set_cell_weights"):
             cell.set_cell_weights(weights, skip_missing=skip_missing)
@@ -1885,10 +2127,15 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
             if not self.bidirectional:
                 cell = self.rnn.cell
             else:
-                return {
+                res = {
                     name: self.get_cell_weights(cell)
                     for name, cell in self.get_cells().items()
                 }
+                if getattr(self, "C_bidir", None) is not None:
+                    res["C_bidir"] = self.C_bidir.get_weights()
+                if getattr(self, "Cfw_bidir", None) is not None:
+                    res["Cfw_bidir"] = self.Cfw_bidir.get_weights()
+                return res
         if isinstance(cell, NLRegRNNCell) or hasattr(cell, "get_cell_weights"):
             weights = cell.get_cell_weights()
         else:
@@ -1898,6 +2145,10 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
     def setTrainableParameters(self, base=None, fw=None, initial_state=None):
         for name, cell in self.get_cells().items():
             cell.setTrainableParameters(base=base, fw=fw, initial_state=initial_state)
+        if getattr(self, "C_bidir", None) is not None and base is not None:
+            self.C_bidir.trainable = base
+        if getattr(self, "Cfw_bidir", None) is not None and fw is not None:
+            self.Cfw_bidir.trainable = fw
         self.compile()  # "make sure to call compile() again on your model for your changes to be taken into account."
 
     def setToLSSM(self, s, cell=None):
@@ -1913,7 +2164,7 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
             w["initial_state"] = s.x0
         else:
             w["initial_state"] = np.zeros((self.nx,))
-        if self.steps_ahead is not None and (
+        if self.enable_forward_pred and self.steps_ahead is not None and (
             len(self.steps_ahead) > 1 or self.steps_ahead[0] != 1
         ):
             w["Afw"] = [s.A.T]
@@ -1988,20 +2239,18 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
         num_batch = int(np.ceil(Ndat / (self.batch_size * self.block_samples)))
         output_shape = (num_batch * self.batch_size, self.block_samples, data_dim)
 
-        if self.rnn.stateful:
-            in_y_ext = np.concatenate(
-                (
-                    in_y,
-                    append_val
-                    * np.ones(
-                        (
-                            data_dim,
-                            num_batch * self.batch_size * self.block_samples - Ndat,
-                        )
-                    ),
-                ),
-                axis=1,
-            )
+        if self.rnn.stateful or getattr(self, "allow_stateless_padding", False):
+            pad_len = num_batch * self.batch_size * self.block_samples - Ndat
+            if (
+                getattr(self, "allow_stateless_padding", False)
+                and pad_len > 0
+                and Ndat > 0
+                and not shift_by_one
+            ):
+                pad_tail = np.repeat(in_y[:, -1:], pad_len, axis=1)
+            else:
+                pad_tail = append_val * np.ones((data_dim, pad_len))
+            in_y_ext = np.concatenate((in_y, pad_tail), axis=1)
             first_samples = in_y_ext[:, 0][np.newaxis, :]
             if shift_by_one:
                 # Ignore the first sample and append a dummy sample at the end instead (useful for feedthrough/prior)
@@ -2183,7 +2432,11 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
             self.batch_size == 1 and use_quick_method is not False
         ) or use_quick_method is True:
             # Faster implementation, but only exact if batch_size == 1 (it is noisy around edges of batches)
-            if not self.rnn.stateful and Ndat % self.block_samples != 0:
+            if (
+                not self.rnn.stateful
+                and not getattr(self, "allow_stateless_padding", False)
+                and Ndat % self.block_samples != 0
+            ):
                 raise (
                     Exception(
                         "For non-stateful (trial-based RNNs), input data must be a multiple of block_samples ({})".format(
@@ -2213,10 +2466,48 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
                 self.rnn.reset_states(
                     states=initial_state
                 )  # Set the initial RNN state to zero
-            rnn_outs = self.model.predict(
-                predictor_input, batch_size=self.batch_size, verbose=verbose
-            )  # xHat_{1|0} to xHat_{Ndat|Ndat-1} and yHat_{1|0} to yHat_{Ndat|Ndat-1}
-            set_global_tf_eagerly_flag(eagerly_flag_backup)
+            try:
+                if (
+                    self.bidirectional
+                    and not self.rnn.stateful
+                    and getattr(self, "allow_stateless_padding", False)
+                    and Ndat % self.block_samples != 0
+                ):
+                    # Keep the fixed batch shapes, but do not advance either
+                    # recurrence on padding. In particular, the backward pass
+                    # must start from the last *valid* forward state.
+                    tail_start = (num_batch - 1) * self.batch_size
+                    valid_lengths = np.maximum(
+                        Ndat - np.arange(tail_start, tail_start + self.batch_size)
+                        * self.block_samples,
+                        0,
+                    )
+                    mask = (tf.sequence_mask(valid_lengths, self.block_samples),) + (
+                        None,
+                    ) * (len(predictor_input) - 1)
+                    tail_inputs = tuple(
+                        tf.convert_to_tensor(x[tail_start:]) for x in predictor_input
+                    )
+                    rnn_outs = [
+                        np.asarray(x)
+                        for x in self.model(tail_inputs, training=False, mask=mask)
+                    ]
+                    if tail_start > 0:
+                        full_outs = self.model.predict(
+                            tuple(x[:tail_start] for x in predictor_input),
+                            batch_size=self.batch_size,
+                            verbose=verbose,
+                        )
+                        rnn_outs = [
+                            np.concatenate((full, tail), axis=0)
+                            for full, tail in zip(full_outs, rnn_outs)
+                        ]
+                else:
+                    rnn_outs = self.model.predict(
+                        predictor_input, batch_size=self.batch_size, verbose=verbose
+                    )
+            finally:
+                set_global_tf_eagerly_flag(eagerly_flag_backup)
             steps_ahead = self.steps_ahead if self.steps_ahead is not None else [1]
             y_hat_steps = rnn_outs[: len(steps_ahead)]
             x_hat_steps = rnn_outs[
@@ -2240,7 +2531,9 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
                         [num_batch * self.batch_size * self.block_samples]
                         + list(in_x.shape[2:])
                     )  # Dims: time x dim / for categorical: time x dim x num classes
-                    if self.rnn.stateful:
+                    if self.rnn.stateful or getattr(
+                        self, "allow_stateless_padding", False
+                    ):
                         in_xR = in_x.reshape(new_cat_shape)
                         allXp = in_xR[:N, ...]
                     else:
@@ -2303,7 +2596,7 @@ class RNNModel(ModelWithFitWithRetry, Reconstructable):
             if self.LSTM_cell:
                 x0_full = x0
                 if not self.bidirectional:
-                    x0 = x0[self.nx :]  # Keep the memory units (ignore the carry units)
+                    x0 = x0[: self.nx]  # Keep h0, not the LSTM carry state c0.
                 else:
                     x0 = np.concatenate(
                         (x0[self.nx : (2 * self.nx)], x0[(2 * self.nx) : (3 * self.nx)])

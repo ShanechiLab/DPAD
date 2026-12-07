@@ -1,0 +1,5 @@
+# Optional single-environment install of both backends (CPU combination tested).
+-r requirements-tensorflow.txt
+-r requirements-pytorch.txt
+# Fix the combined baseline to the version tested with TF 2.15.1.
+torch==2.8.0

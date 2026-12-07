@@ -227,343 +227,49 @@ class DPADModel(PredictorModel):
 
     @staticmethod
     def prepare_args(methodCode):
-        """Parses a method code and preprares the arguments for the DPADModel constructor.
+        """Parse DPAD fitting options and optional downstream forecasting options."""
+        from dpad_shared.methods import prepare_args
+        return prepare_args(methodCode)
 
-        Args:
-            methodCode (string): DPAD method code string. For example can be "DPAD_uAKCzCy2HL128U"
-                for a fully nonlinear model with 2 hidden layers of 128 units for each model parameter.
+    def fit_forward(self, Y, Z, Y_forward=None, Z_forward=None, *, model_args=None, **kwargs):
+        """Fit stage-1 loss 3 on frozen forward states; arrays are time first.
 
-        Returns:
-            kwargs: dict of arguments for the DPADModel constructor.
+        With continuous signals, omit future arrays and set context_length.
+        With trials, provide same-trial future labels separately.
         """
-        A1_args = {}
-        K1_args = {}
-        Cy1_args = {}
-        Cz1_args = {}
-        A2_args = {}
-        K2_args = {}
-        Cy2_args = {}
-        Cz2_args = {}
-        if "HL" in methodCode or "NonLin" in methodCode:
-            regex = (
-                r"([A|K|Cy|Cz|A1|K1|Cy1|Cz1|A2|K2|Cy2|Cz2|]*)(\d+)HL(\d+)U"  # Cz1HL64U
-            )
-            if len(re.findall(regex, methodCode)) > 0:
-                matches = re.finditer(regex, methodCode)
-                for matchNum, match in enumerate(matches, start=1):
-                    var_names, hidden_layers, hidden_units = match.groups()
-                hidden_layers = int(hidden_layers)
-                hidden_units = int(hidden_units)
-            else:
-                regex = r"([A|K|Cy|Cz|A1|K1|Cy1|Cz1|A2|K2|Cy2|Cz2|]*)NonLin"  # CzNonLin
-                matches = re.finditer(regex, methodCode)
-                for matchNum, match in enumerate(matches, start=1):
-                    var_names = match.groups()
-                hidden_layers = 3  # Default
-                hidden_units = 64  # Default
-            activation = "relu"
-            NL_args = {
-                "use_bias": True,
-                "units": [hidden_units] * hidden_layers,
-                "activation": activation,
-            }
-            if (
-                var_names == ""
-                or "A1" in var_names
-                or ("A" in var_names and "A2" not in var_names)
-            ):
-                A1_args = copy.copy(NL_args)
-            if (
-                var_names == ""
-                or "A2" in var_names
-                or ("A" in var_names and "A1" not in var_names)
-            ):
-                A2_args = copy.copy(NL_args)
-            if (
-                var_names == ""
-                or "K1" in var_names
-                or ("K" in var_names and "K2" not in var_names)
-            ):
-                K1_args = copy.copy(NL_args)
-            if (
-                var_names == ""
-                or "K2" in var_names
-                or ("K" in var_names and "K1" not in var_names)
-            ):
-                K2_args = copy.copy(NL_args)
-            if (
-                var_names == ""
-                or "Cy1" in var_names
-                or ("Cy" in var_names and "Cy2" not in var_names)
-            ):
-                Cy1_args = copy.copy(NL_args)
-            if (
-                var_names == ""
-                or "Cy2" in var_names
-                or ("Cy" in var_names and "Cy1" not in var_names)
-            ):
-                Cy2_args = copy.copy(NL_args)
-            if (
-                var_names == ""
-                or "Cz1" in var_names
-                or ("Cz" in var_names and "Cz2" not in var_names)
-            ):
-                Cz1_args = copy.copy(NL_args)
-            if (
-                var_names == ""
-                or "Cz2" in var_names
-                or ("Cz" in var_names and "Cz1" not in var_names)
-            ):
-                Cz2_args = copy.copy(NL_args)
-        if (
-            "OGInit" in methodCode
-        ):  # Use initializers similar to the default keras LSTM initializers
-            A1_args["kernel_initializer"] = "orthogonal"
-            K1_args["kernel_initializer"] = "glorot_uniform"
-            Cy1_args["kernel_initializer"] = "glorot_uniform"
-            Cy1_args["kernel_initializer"] = "glorot_uniform"
-            A2_args["kernel_initializer"] = "orthogonal"
-            K2_args["kernel_initializer"] = "glorot_uniform"
-            Cy2_args["kernel_initializer"] = "glorot_uniform"
-            Cy2_args["kernel_initializer"] = "glorot_uniform"
-        if "AKerIn0" in methodCode:  # Initialize A with zeros
-            A1_args["kernel_initializer"] = "zeros"
-            A2_args["kernel_initializer"] = "zeros"
-        if "uAK" in methodCode:  # Unify A and K
-            K1_args["unifiedAK"] = True
-            K2_args["unifiedAK"] = True
-        if "RGL" in methodCode:  # Regularize
-            regex = r"([A|K|Cy|Cz|A1|K1|Cy1|Cz1|A2|K2|Cy2|Cz2|]*)RGLB?(\d+)?(Drop)?"  # _ARGL2_L1e5
-            matches = re.finditer(regex, methodCode)
-            for matchNum, match in enumerate(matches, start=1):
-                var_names, norm_num, dropout = match.groups()
-            # Param value
-            lambdaVal = 0.01  # Default: 'l': 0.01
-            regex = r"L(\d+)e([-+])?(\d+)"  # L1e-2
-            matches = re.finditer(regex, methodCode)
-            for matchNum, match in enumerate(matches, start=1):
-                m, sgn, power = match.groups()
-                if sgn is not None and sgn == "-":
-                    power = -float(power)
-                lambdaVal = float(m) * 10 ** float(power)
-            RGL_args = {}
-            if dropout is not None and dropout != "":  # Add dropout regularization
-                RGL_args.update({"dropout_rate": lambdaVal})
-            if norm_num is not None and norm_num != "":  # Add L1 or L2 regularization
-                if norm_num in ["1", "2"]:
-                    regularizer_name = "l{}".format(norm_num)
-                else:
-                    raise (Exception("Unsupported method code: {}".format(methodCode)))
-                regularizer_args = {"l": lambdaVal}  # Default: 'l': 0.01
-                RGL_args.update(
-                    {
-                        "kernel_regularizer_name": regularizer_name,
-                        "kernel_regularizer_args": regularizer_args,
-                    }
-                )
-                if "RGLB" in methodCode:  # Also regularize biases
-                    # Reference for why usually biases don't need regularization:
-                    # http://neuralnetworksanddeeplearning.com/chap3.html
-                    RGL_args.update(
-                        {
-                            "bias_regularizer_name": regularizer_name,
-                            "bias_regularizer_args": regularizer_args,
-                        }
-                    )
-            if (
-                var_names == ""
-                or "A1" in var_names
-                or ("A" in var_names and "A2" not in var_names)
-            ):
-                A1_args.update(copy.deepcopy(RGL_args))
-            if (
-                var_names == ""
-                or "A2" in var_names
-                or ("A" in var_names and "A1" not in var_names)
-            ):
-                A2_args.update(copy.deepcopy(RGL_args))
-            if (
-                var_names == ""
-                or "K1" in var_names
-                or ("K" in var_names and "K2" not in var_names)
-            ):
-                K1_args.update(copy.deepcopy(RGL_args))
-            if (
-                var_names == ""
-                or "K2" in var_names
-                or ("K" in var_names and "K1" not in var_names)
-            ):
-                K2_args.update(copy.deepcopy(RGL_args))
-            if (
-                var_names == ""
-                or "Cy1" in var_names
-                or ("Cy" in var_names and "Cy2" not in var_names)
-            ):
-                Cy1_args.update(copy.deepcopy(RGL_args))
-            if (
-                var_names == ""
-                or "Cy2" in var_names
-                or ("Cy" in var_names and "Cy1" not in var_names)
-            ):
-                Cy2_args.update(copy.deepcopy(RGL_args))
-            if (
-                var_names == ""
-                or "Cz1" in var_names
-                or ("Cz" in var_names and "Cz2" not in var_names)
-            ):
-                Cz1_args.update(copy.deepcopy(RGL_args))
-            if (
-                var_names == ""
-                or "Cz2" in var_names
-                or ("Cz" in var_names and "Cz1" not in var_names)
-            ):
-                Cz2_args.update(copy.deepcopy(RGL_args))
+        from .DownstreamForecaster import DownstreamForecaster
+        forecaster = DownstreamForecaster(self, **(model_args or {}))
+        forecaster.fit(Y, Z, Y_forward, Z_forward, **kwargs)
+        self.downstream_forecaster = forecaster
+        return forecaster
 
-        if "dummyA" in methodCode:  # Dummy A
-            A1_args["dummy"] = True
-            A2_args["dummy"] = True
-
-        init_method = None
-        if "init" in methodCode:  # Initialize
-            regex = r"init(.+)"  #
-            matches = re.finditer(regex, methodCode)
-            for matchNum, match in enumerate(matches, start=1):
-                initMethod = match.groups()
-            if len(initMethod) > 0:
-                init_method = initMethod[0]
-
-        if "RTR" in methodCode:  # Retry initialization
-            regex = r"RTR(\d+)"  # RTR2
-            matches = re.finditer(regex, methodCode)
-            for matchNum, match in enumerate(matches, start=1):
-                init_attempts = match.groups()
-            init_attempts = int(init_attempts[0])
-        else:
-            init_attempts = 1
-
-        if "ErS" in methodCode:  # Early stopping
-            regex = r"ErSV?(\d+)"  # ErS64
-            matches = re.finditer(regex, methodCode)
-            for matchNum, match in enumerate(matches, start=1):
-                early_stopping_patience = match.groups()
-                ErS_str = methodCode[match.span()[0] : match.span()[1]]
-            early_stopping_patience = int(early_stopping_patience[0])
-        else:
-            early_stopping_patience = 16 # 16 is recommended for when early stopping is based on validation set. If based in train set, the recommended patience is 3.
-            ErS_str = "ErSV"
-        early_stopping_measure = "loss" if "ErSV" not in ErS_str else "val_loss"
-
-        if "MinEp" in methodCode:  # Minimum epochs
-            regex = r"MinEp(\d+)"  # MinEp150
-            matches = re.finditer(regex, methodCode)
-            for matchNum, match in enumerate(matches, start=1):
-                start_from_epoch_rnn = match.groups()
-            start_from_epoch_rnn = int(start_from_epoch_rnn[0])
-        else:
-            start_from_epoch_rnn = 0
-
-        if "BtcS" in methodCode:  # The batch_size
-            regex = r"BtcS(\d+)"  # BtcS1
-            matches = re.finditer(regex, methodCode)
-            for matchNum, match in enumerate(matches, start=1):
-                batch_size = match.groups()
-            batch_size = int(batch_size[0])
-        else:
-            batch_size = None
-
-        lr_scheduler_name = None
-        lr_scheduler_args = None
-
-        optimizer_name = "Adam"  # default
-        optimizer_args = None
-        optimizer_infos, matches = parseMethodCodeArgOptimizer(methodCode)
-        if len(optimizer_infos) > 0:
-            optimizer_info = optimizer_infos[0]
-            if "optimizer_name" in optimizer_info:
-                optimizer_name = optimizer_info["optimizer_name"]
-            if "optimizer_args" in optimizer_info:
-                optimizer_args = optimizer_info["optimizer_args"]
-            if "scheduler_name" in optimizer_info:
-                lr_scheduler_name = optimizer_info["scheduler_name"]
-            if "scheduler_args" in optimizer_info:
-                lr_scheduler_args = optimizer_info["scheduler_args"]
-
-        steps_ahead, steps_ahead_loss_weights, matches = parseMethodCodeArgStepsAhead(
-            methodCode
-        )
-
-        model1_Cy_Full = (
-            "FCy" in methodCode or "FCyCz" in methodCode or "FCzCy" in methodCode
-        )
-        model2_Cz_Full = (
-            "FCz" in methodCode or "FCyCz" in methodCode or "FCzCy" in methodCode
-        )
-        linear_cell = "LinCell" in methodCode
-        LSTM_cell = "LSTM" in methodCode
-        bidirectional = "xSmth" in methodCode or "bidir" in methodCode
-        allow_nonzero_Cz2 = "Cz20" not in methodCode
-        has_Dyz = "Dyz" in methodCode
-        skip_Cy = "skipCy" in methodCode
-        zscore_inputs = "nzs" not in methodCode
-
-        kwargs = {
-            "A1_args": A1_args,
-            "K1_args": K1_args,
-            "Cy1_args": Cy1_args,
-            "Cz1_args": Cz1_args,
-            "A2_args": A2_args,
-            "K2_args": K2_args,
-            "Cy2_args": Cy2_args,
-            "Cz2_args": Cz2_args,
-            "init_method": init_method,
-            "init_attempts": init_attempts,
-            "batch_size": batch_size,
-            "early_stopping_patience": early_stopping_patience,
-            "early_stopping_measure": early_stopping_measure,
-            "start_from_epoch_rnn": start_from_epoch_rnn,
-            "model1_Cy_Full": model1_Cy_Full,
-            "model2_Cz_Full": model2_Cz_Full,
-            "linear_cell": linear_cell,
-            "LSTM_cell": LSTM_cell,
-            "bidirectional": bidirectional,
-            "allow_nonzero_Cz2": allow_nonzero_Cz2,
-            "has_Dyz": has_Dyz,
-            "skip_Cy": skip_Cy,
-            "steps_ahead": steps_ahead,  # List of ints (None take as [1]), indicating the number of steps ahead to generate from the model (used to construct training loss and predictions
-            "steps_ahead_loss_weights": steps_ahead_loss_weights,  # Weight of each step ahead prediction in loss. If None, will give all steps ahead equal weight of 1.
-            "zscore_inputs": zscore_inputs,
-            "optimizer_name": optimizer_name,
-            "optimizer_args": optimizer_args,
-            "lr_scheduler_name": lr_scheduler_name,
-            "lr_scheduler_args": lr_scheduler_args,
-        }
-        if A1_args == A2_args:
-            kwargs["A_args"] = A1_args
-            del kwargs["A1_args"], kwargs["A2_args"]
-        if K1_args == K2_args:
-            kwargs["K_args"] = K1_args
-            del kwargs["K1_args"], kwargs["K2_args"]
-        if Cy1_args == Cy2_args:
-            kwargs["Cy_args"] = Cy1_args
-            del kwargs["Cy1_args"], kwargs["Cy2_args"]
-        if Cz1_args == Cz2_args:
-            kwargs["Cz_args"] = Cz1_args
-            del kwargs["Cz1_args"], kwargs["Cz2_args"]
-        return kwargs
+    def predict_forward(self, Y, **kwargs):
+        """Predict beyond the end of each observed sequence, without future input."""
+        if not hasattr(self, "downstream_forecaster"):
+            raise RuntimeError("Call fit_forward before predict_forward")
+        return self.downstream_forecaster.predict(Y, **kwargs)
 
     def add_default_param_args(
         self,
-        A1_args={},
-        K1_args={},
-        Cy1_args={},
-        Cz1_args={},
-        A2_args={},
-        K2_args={},
-        Cy2_args={},
-        Cz2_args={},
+        A1_args=None,
+        K1_args=None,
+        Cy1_args=None,
+        Cz1_args=None,
+        A2_args=None,
+        K2_args=None,
+        Cy2_args=None,
+        Cz2_args=None,
         yDist=None,
         zDist=None,
     ):
+        A1_args = copy.deepcopy(A1_args or {})
+        K1_args = copy.deepcopy(K1_args or {})
+        Cy1_args = copy.deepcopy(Cy1_args or {})
+        Cz1_args = copy.deepcopy(Cz1_args or {})
+        A2_args = copy.deepcopy(A2_args or {})
+        K2_args = copy.deepcopy(K2_args or {})
+        Cy2_args = copy.deepcopy(Cy2_args or {})
+        Cz2_args = copy.deepcopy(Cz2_args or {})
         LinArgs = {
             "units": [],
             "use_bias": False,
@@ -649,6 +355,13 @@ class DPADModel(PredictorModel):
             model1_orig_step_inds,
         )
 
+    @staticmethod
+    def _canonical_signal_type(signal_type):
+        """Resolve observation-type aliases to their internal names."""
+        from dpad_shared.observations import canonical_tf_signal_type
+
+        return canonical_tf_signal_type(signal_type)
+
     def prep_observation_for_training(self, Y, YType):
         """Prepares the output distribution depending of signal type, a version of the output loss function,
         and appropriated shaped ground truth signal for logging
@@ -660,6 +373,7 @@ class DPADModel(PredictorModel):
         Returns:
             [type]: [description]
         """
+        YType = self._canonical_signal_type(YType)
         if Y is not None:
             isOkY = getIsOk(Y, self.missing_marker)
         else:
@@ -849,6 +563,8 @@ class DPADModel(PredictorModel):
         linear_cell=False,  # If true, will use a linear cell instead of general regression cell (JUST FOR TESTS)
         LSTM_cell=False,  # If true, will use an LSTM cell in the RNNs instead of general regression cell
         bidirectional=False,  # If true, will use bidirectional RNNs, resulting in a non-causal inference
+        bw_init_from_fw=True,  # If true (default when bidirectional=True), initialize backward RNN from final forward state on stateless blocks; set False for legacy zero-initialized stateful backward pass
+        bidir_joint_readout=True,  # If true (default when bidirectional=True), use shared K and a single joint readout C([x_fw; x_bw]) during RNN training; set False for legacy separate directional readouts
         allow_nonzero_Cz2=True,  # If true, will use the states in the second stage to add to the decoding of behavior.
         # This usually doesn't help and can even cause some overfitting for very large n2.
         has_Dyz=False,  # If true, will also fit a direct regression from Y to Z
@@ -887,7 +603,21 @@ class DPADModel(PredictorModel):
         optimizer_args=None,  # Dict of arguments for the optimizer
         lr_scheduler_name=None,  # Name of learning rate scheduler class (e.g., ExponentialDecay)
         lr_scheduler_args=None,  # Dict of arguments for the learning rate scheduler
+        honor_validation_data=False,  # If True and Y_validation is provided, use it for validation-based early stopping instead of splitting from training data
+        # Downstream autonomous forward-forecasting arguments (fit on frozen base-model states)
+        stage1_loss3_forward=False,  # If True, also fit a downstream autonomous forecaster after the base DPAD model
+        downstream_args=None,  # Dict of configuration/training arguments for the downstream forecaster
+        Y_forward=None,  # Optional future neural targets for trial-based downstream forecasting
+        Z_forward=None,  # Optional future behavioral targets for trial-based downstream forecasting
+        Y_forward_validation=None,  # Optional future neural validation targets for trial-based downstream forecasting
+        Z_forward_validation=None,  # Optional future behavioral validation targets for trial-based downstream forecasting
     ):
+        YType = self._canonical_signal_type(YType)
+        ZType = self._canonical_signal_type(ZType)
+        UType = self._canonical_signal_type(UType)
+        if stage1_loss3_forward:
+            from dpad_shared.forecast import fit_base_and_forward
+            return fit_base_and_forward(self, locals())
         eagerly_flag_backup = set_global_tf_eagerly_flag(False)
         if clear_graph:
             tf.keras.backend.clear_session()
@@ -903,7 +633,9 @@ class DPADModel(PredictorModel):
             raise (Exception(INPUT_MSG))
 
         # Prepare validation data
-        if "val" in early_stopping_measure:
+        if "val" in early_stopping_measure and not (
+            honor_validation_data and Y_validation is not None
+        ):
             logger.info(
                 f'Early stopping measure is "{early_stopping_measure}". Includes validation loss, so we will ignore any provided validation data and creating validation data fom the training data to avoid overfitting'
             )
@@ -1187,6 +919,8 @@ class DPADModel(PredictorModel):
         self.linear_cell = linear_cell
         self.LSTM_cell = LSTM_cell
         self.bidirectional = bidirectional
+        self.bw_init_from_fw = bw_init_from_fw
+        self.bidir_joint_readout = bidir_joint_readout
         self.optimizer_name = optimizer_name
         self.optimizer_args = optimizer_args
         self.lr_scheduler_name = lr_scheduler_name
@@ -1577,10 +1311,15 @@ class DPADModel(PredictorModel):
                         len(steps_ahead_model1) : 2 * len(steps_ahead_model1)
                     ]
                     if verbose:
+                        ZTrue_val = (
+                            self.prep_observation_for_training(Z_validation, ZType)[1]
+                            if ZType == "cat"
+                            else Z_validation.T
+                        )
                         logger.info(
                             "Validation Z pred after fitting RNN1: \n"
                             + getLossLogStr(
-                                Z_validation.T,
+                                ZTrue_val,
                                 shift_ms_to_1s_series(
                                     allZp1_steps_val,
                                     steps_ahead_model1,
@@ -1791,7 +1530,7 @@ class DPADModel(PredictorModel):
                     FT_in_val=U_validation,
                     n1_in_val=n1_in_val,
                     prior_pred_val=prior_preds_vals,
-                    prior_pred_shift_by_one=True,
+                    prior_pred_shift_by_one=not self.bidirectional,
                     **rnn_fit_args,
                 )
                 logs["model2"] = convertHistoryToDict(history2, tic=tic)
@@ -1801,7 +1540,7 @@ class DPADModel(PredictorModel):
                     FT_in=U,
                     n1_in=n1_in,
                     prior_pred=prior_preds,
-                    prior_pred_shift_by_one=True,
+                    prior_pred_shift_by_one=not self.bidirectional,
                 )
                 allXp2_steps = preds2[: len(steps_ahead)]
                 allYp = preds2[len(steps_ahead)]
@@ -1811,7 +1550,7 @@ class DPADModel(PredictorModel):
                         FT_in=U_validation,
                         n1_in=n1_in_val,
                         prior_pred=prior_preds_vals,
-                        prior_pred_shift_by_one=True,
+                        prior_pred_shift_by_one=not self.bidirectional,
                     )
                     allXp2_steps_val = preds2_val[: len(steps_ahead)]
                 if verbose:
@@ -1905,11 +1644,21 @@ class DPADModel(PredictorModel):
             allX = np.empty((nx, Ndat))
             allX[:] = np.nan
 
-        if (
-            Z is not None
-            and nz > 0
-            and (model2_Cz_Full or n1 == 0 or (n1 > 0 and n2 > 0 and allow_nonzero_Cz2))
-        ):
+        use_model2_Cz = (
+            (
+                model2_Cz_Full
+                and not (
+                    bidirectional
+                    and bidir_joint_readout
+                    and not linear_cell
+                    and n1 > 0
+                    and n2 == 0
+                )
+            )
+            or n1 == 0
+            or (n1 > 0 and n2 > 0 and allow_nonzero_Cz2)
+        )
+        if Z is not None and nz > 0 and use_model2_Cz:
             if epochs > 0 or not skip_predictions:
                 # Prepare input to regression model2_Cz (regression from stage 2 or all states to behavior)
                 allXpForCz, priorForCzFit, ZRep2 = self.prepare_inputs_to_model2_Cz(
@@ -2591,6 +2340,8 @@ class DPADModel(PredictorModel):
                 linear_cell=self.linear_cell,
                 LSTM_cell=self.LSTM_cell,
                 bidirectional=self.bidirectional,
+                bw_init_from_fw=getattr(self, "bw_init_from_fw", True),
+                bidir_joint_readout=getattr(self, "bidir_joint_readout", True),
                 stateful=self.stateful,
                 out_dist=zDist,
                 optimizer_name=self.optimizer_name,
@@ -2634,6 +2385,8 @@ class DPADModel(PredictorModel):
                 linear_cell=self.linear_cell,
                 LSTM_cell=self.LSTM_cell,
                 bidirectional=self.bidirectional,
+                bw_init_from_fw=getattr(self, "bw_init_from_fw", True),
+                bidir_joint_readout=getattr(self, "bidir_joint_readout", True),
                 stateful=self.stateful,
                 has_prior_pred=True,  # From stage 1
                 out_dist=yDist,
@@ -2653,11 +2406,21 @@ class DPADModel(PredictorModel):
             model2 = None
 
         # Step 4
-        if self.nz > 0 and (
-            self.model2_Cz_Full
+        use_model2_Cz = (
+            (
+                self.model2_Cz_Full
+                and not (
+                    self.bidirectional
+                    and getattr(self, "bidir_joint_readout", True)
+                    and not self.linear_cell
+                    and self.n1 > 0
+                    and self.n2 == 0
+                )
+            )
             or self.n1 == 0
             or (self.n1 > 0 and self.n2 > 0 and self.allow_nonzero_Cz2)
-        ):
+        )
+        if self.nz > 0 and use_model2_Cz:
             reg_args = copy.deepcopy(self.Cz2_args)
             reg_args["has_prior_pred"] = True  # From stage 1
             this_log_dir = (
@@ -2688,6 +2451,8 @@ class DPADModel(PredictorModel):
                     "" if self.log_dir == "" else os.path.join(self.log_dir, "Cz2_fw")
                 )
                 input_dim = self.n2 if not self.model2_Cz_Full else self.n1 + self.n2
+                if self.bidirectional:
+                    input_dim *= 2
                 model2_Cz_fw = RegressionModel(
                     input_dim,  # Without feedthrough even if nu > 0 and without Dyz
                     self.nz,
@@ -2733,7 +2498,7 @@ class DPADModel(PredictorModel):
                 )
                 # model1_Cy_fw [if not full]: regression with input: [x1], outputs: y
                 model1_Cy_fw = RegressionModel(
-                    self.n1,  # Without feedthrough even if nu > 0
+                    2 * self.n1 if self.bidirectional else self.n1,  # Without feedthrough even if nu > 0
                     self.ny,
                     name="model1_Cy_fw_",
                     log_dir=this_log_dir,
@@ -2777,7 +2542,7 @@ class DPADModel(PredictorModel):
                 )
                 # model1_Cy_fw [if full]: regression with input: [x1,x2], outputs: y
                 model1_FCy_fw = RegressionModel(
-                    self.n1 + self.n2,  # Without feedthrough even if nu > 0
+                    2 * (self.n1 + self.n2) if self.bidirectional else self.n1 + self.n2,  # Without feedthrough even if nu > 0
                     self.ny,
                     name="model1_FCy_fw_",
                     log_dir=this_log_dir,
@@ -3044,6 +2809,9 @@ class DPADModel(PredictorModel):
             self.bidirectional = False
 
         def fix_backward_compatibility_with_old_models(saved_model, new_model):
+            saved_model.weights = new_model._without_legacy_counters(
+                saved_model.weights, new_model.model.get_weights()
+            )
             if not self.bidirectional and len(saved_model.weights) != len(
                 new_model.rnn.cell.get_weights()
             ):  # Unexpected, may be a backward compatibility issue with old models without Afw
@@ -3630,6 +3398,8 @@ class DPADModel(PredictorModel):
         Returns:
             E (matrix): Similarity tranform matrix used to make LSSM have block diagonal A_KC.
         """
+        YType = self._canonical_signal_type(YType)
+        ZType = self._canonical_signal_type(ZType)
         if A1_args is None:
             A1_args = A_args
         if A2_args is None:
@@ -4195,7 +3965,7 @@ class DPADModel(PredictorModel):
                 n1_in=n1_in,
                 prior_pred=allYp_steps,
                 initial_state=initial_state,
-                prior_pred_shift_by_one=True,
+                prior_pred_shift_by_one=not self.bidirectional,
                 return_internal_states=multi_step_with_data_gen,
             )
 

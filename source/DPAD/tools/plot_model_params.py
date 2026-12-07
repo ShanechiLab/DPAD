@@ -1,3 +1,10 @@
+"""
+Copyright (c) 2024 University of Southern California
+See full notice in LICENSE.md
+Omid G. Sani and Maryam M. Shanechi
+Shanechi Lab, University of Southern California
+"""
+
 import numpy as np
 from PSID import LSSM
 from PSID.PSID import projOrth

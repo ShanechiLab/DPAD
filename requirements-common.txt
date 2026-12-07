@@ -1,0 +1,5 @@
+# Compatibility baseline shared by both backends (Python 3.11 recommended).
+# NumPy 2 is deliberately excluded by the original TF 2.15.1 requirement.
+numpy==1.26.4
+scipy>=1.10
+tqdm==4.66.4

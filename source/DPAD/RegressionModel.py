@@ -1,4 +1,4 @@
-""" 
+"""
 Copyright (c) 2024 University of Southern California
 See full notice in LICENSE.md
 Omid G. Sani and Maryam M. Shanechi
@@ -424,6 +424,8 @@ class RegressionModel(tf.keras.layers.Layer, ModelWithFitWithRetry, Reconstructa
                             np.ones((X_out.shape[0], X_out.shape[1], self.num_classes))
                             / self.num_classes
                         )
+                    elif self.prior_pred_op == "multiply":  # Multiplicative identity
+                        prior_pred = np.ones_like(X_out)
                     else:  # Default is zero
                         prior_pred = np.zeros_like(X_out)
                 if self.num_classes is not None:
@@ -485,14 +487,18 @@ class RegressionModel(tf.keras.layers.Layer, ModelWithFitWithRetry, Reconstructa
                     np.ones((self.n_out, X_in.shape[1], self.num_classes))
                     / self.num_classes
                 )
+            elif self.prior_pred_op == "multiply":  # Multiplicative identity
+                prior_pred = np.ones((self.n_out, X_in.shape[1]))
             else:  # Default is zero
                 prior_pred = np.zeros((self.n_out, X_in.shape[1]))
         if not hasattr(
             self.model, "_predict_counter"
         ):  # Temp to fix new Keras error when using old models to predict:
-            from tensorflow.keras.backend import variable
-
-            self.model._predict_counter = variable(0)
+            object.__setattr__(
+                self.model,
+                "_predict_counter",
+                tf.Variable(0, dtype=tf.int64, trainable=False),
+            )
         if self.num_classes is not None:
             if self.has_prior_pred:
                 prior_pred = np.log(prior_pred)  # To invert the softmax
@@ -547,6 +553,10 @@ class DRModel(PredictorModel):
     def parse_method_code(
         methodCode, YType=None, ZType=None, Z=None, missing_marker=None
     ):
+        from dpad_shared.observations import canonical_tf_signal_type
+
+        YType = canonical_tf_signal_type(YType)
+        ZType = canonical_tf_signal_type(ZType)
         Dz_args = {}
         Dy_args = {}
         if "HL" in methodCode:
@@ -634,6 +644,11 @@ class DRModel(PredictorModel):
         isOkY = getIsOk(Y, missing_marker)
         isOkZ = getIsOk(Z, missing_marker)
         isOkU = getIsOk(U, missing_marker)
+
+        from dpad_shared.observations import canonical_tf_signal_type
+
+        YType = canonical_tf_signal_type(YType)
+        ZType = canonical_tf_signal_type(ZType)
 
         if YType is None:  # Auto detect signal types
             YType = autoDetectSignalType(Y)
