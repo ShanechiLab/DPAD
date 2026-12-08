@@ -34,6 +34,7 @@ Bidirectional smoothing (`xSmth`), the PyTorch implementation (`dpad_torch`), an
 Omid G. Sani\*, Mohammad Hosseini\*, Trisha Jha\*, and Maryam M. Shanechi.
 *Preferential dynamic modeling with forward-backward smoothing.* NeurIPS (2026).
 [Paper](https://openreview.net/pdf?id=vFZhylvjKq).
+[Latest version on arXiv](https://arxiv.org/abs/2612.10526).
 
 ## DPAD with external inputs (BRAID)
 For nonlinear neural-behavioral dynamical modeling with measured external inputs (such as sensory stimuli or stimulation), see the [BRAID repository](https://github.com/ShanechiLab/braid) and paper:
